@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-electron/
+release/
+electron/assets/defaults.json
+.agwargon/
+*.log
+.DS_Store

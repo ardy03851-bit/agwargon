@@ -1,0 +1,300 @@
+import { useEffect, useState } from 'react';
+import type { AppInfo, AppSettings } from '../../shared/types';
+import { THOUGHT_LEVELS } from '../../shared/presets';
+import { api, cx } from '../lib/api';
+import { Icon } from '../lib/icons';
+import { useStore } from '../store/useStore';
+import { ProvidersPanel } from './ProvidersPanel';
+import { McpPanel } from './McpPanel';
+import { SearchPanel } from './SearchPanel';
+import { ToolsPanel } from './ToolsPanel';
+
+const TABS = [
+  { id: 'general', label: 'General', icon: 'sliders' },
+  { id: 'providers', label: 'Providers & models', icon: 'layers' },
+  { id: 'mcp', label: 'MCP servers', icon: 'plug' },
+  { id: 'search', label: 'Search', icon: 'globe' },
+  { id: 'tools', label: 'Tools', icon: 'terminal' },
+  { id: 'appearance', label: 'Appearance', icon: 'sparkles' },
+  { id: 'data', label: 'Data & privacy', icon: 'shield' },
+  { id: 'about', label: 'About', icon: 'info' },
+] as const;
+
+export function Settings() {
+  const tab = useStore((s) => s.settingsTab);
+  const setTab = useStore((s) => s.setSettingsTab);
+  const settings = useStore((s) => s.settings);
+
+  return (
+    <div className="settings-view">
+      <nav className="settings-nav">
+          <div className="settings-nav-title">Settings</div>
+          {TABS.map((t) => (
+            <button key={t.id} className={cx('settings-nav-item', tab === t.id && 'active')} onClick={() => setTab(t.id)}>
+              <Icon name={t.icon} size={14} />
+              {t.label}
+            </button>
+          ))}
+          <div className="settings-nav-foot">
+            <div>AGwargon v1.0.0</div>
+            <div style={{ marginTop: 3 }}>{settings?.providers.length ?? 0} providers · 150 tools</div>
+          </div>
+      </nav>
+
+      <div className="settings-content">
+        <div className="settings-wrap">
+          {tab === 'general' && <GeneralPanel />}
+          {tab === 'providers' && <ProvidersPanel />}
+          {tab === 'mcp' && <McpPanel />}
+          {tab === 'search' && <SearchPanel />}
+          {tab === 'tools' && <ToolsPanel />}
+          {tab === 'appearance' && <AppearancePanel />}
+          {tab === 'data' && <DataPanel />}
+          {tab === 'about' && <AboutPanel />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function GeneralPanel() {
+  const settings = useStore((s) => s.settings);
+  const update = useStore((s) => s.updateSettings);
+  const [draft, setDraft] = useState<AppSettings | null>(settings);
+  const [dirty, setDirty] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => { if (!dirty) setDraft(settings); }, [settings, dirty]);
+
+  if (!draft) return null;
+  const set = (patch: Partial<AppSettings>) => { setDraft({ ...draft, ...patch }); setDirty(true); };
+
+  return (
+    <div>
+      <div className="settings-header">
+        <div>
+          <div className="settings-h1">General</div>
+          <div className="settings-section-sub">Defaults for every new session. Changes apply when you press Apply.</div>
+        </div>
+        <button className="btn btn-primary" disabled={!dirty} onClick={async () => {
+          await update({
+            systemPrompt: draft.systemPrompt,
+            temperature: draft.temperature,
+            maxTokens: draft.maxTokens,
+            maxAgentSteps: draft.maxAgentSteps,
+            superMaxSteps: draft.superMaxSteps,
+            defaultCooldownMs: draft.defaultCooldownMs,
+            thoughtLevel: draft.thoughtLevel,
+            superMode: draft.superMode,
+            searchEnabled: draft.searchEnabled,
+          });
+          setDirty(false);
+          setSaved(true);
+          setTimeout(() => setSaved(false), 1600);
+        }}>{saved ? 'Applied' : 'Apply'}</button>
+      </div>
+
+      <div className="settings-section">
+        <div className="settings-section-head">
+          <div>
+            <div className="settings-section-title">Workspace</div>
+            <div className="settings-section-sub">Every file tool is sandboxed to this folder.</div>
+          </div>
+        </div>
+        <div className="settings-section-body">
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <div className="settings-row-title">Workspace directory</div>
+              <div className="settings-row-desc">{draft.workspaceDir}</div>
+            </div>
+            <div className="settings-row-ctl">
+              <button className="btn btn-ghost" onClick={async () => { await api.settings.chooseWorkspace(); }}>Change…</button>
+              <button className="btn btn-ghost" onClick={() => void api.app.openPath(draft.workspaceDir)}>Open</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="settings-section">
+        <div className="settings-section-head">
+          <div>
+            <div className="settings-section-title">Agent behaviour</div>
+            <div className="settings-section-sub">Thinking depth, tool loop limits and the system prompt.</div>
+          </div>
+        </div>
+        <div className="settings-section-body">
+          <label className="field">
+            <span>System prompt</span>
+            <textarea className="textarea" rows={5} value={draft.systemPrompt} onChange={(e) => set({ systemPrompt: e.target.value })} />
+          </label>
+          <div className="settings-grid-3">
+            <label className="field">
+              <span>Default thought level</span>
+              <select className="input" value={draft.thoughtLevel} onChange={(e) => set({ thoughtLevel: e.target.value as AppSettings['thoughtLevel'] })}>
+                {THOUGHT_LEVELS.map((l) => <option key={l.id} value={l.id}>{l.label} — {l.description}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>Temperature · {draft.temperature.toFixed(2)}</span>
+              <input type="range" min={0} max={1.4} step={0.05} value={draft.temperature} onChange={(e) => set({ temperature: Number(e.target.value) })} />
+            </label>
+            <label className="field">
+              <span>Max output tokens</span>
+              <input className="input" type="number" value={draft.maxTokens} onChange={(e) => set({ maxTokens: Number(e.target.value) })} />
+            </label>
+          </div>
+          <div className="settings-grid-3">
+            <label className="field">
+              <span>Max agent steps</span>
+              <input className="input" type="number" value={draft.maxAgentSteps} onChange={(e) => set({ maxAgentSteps: Number(e.target.value) })} />
+            </label>
+            <label className="field">
+              <span>SUPER max steps</span>
+              <input className="input" type="number" value={draft.superMaxSteps} onChange={(e) => set({ superMaxSteps: Number(e.target.value) })} />
+            </label>
+            <label className="field">
+              <span>Cooldown (ms)</span>
+              <input className="input" type="number" value={draft.defaultCooldownMs} onChange={(e) => set({ defaultCooldownMs: Number(e.target.value) })} />
+            </label>
+          </div>
+          <div className="settings-row" style={{ border: 0, paddingLeft: 0, paddingRight: 0 }}>
+            <div className="settings-row-info">
+              <div className="settings-row-title">SUPER ULTRA AI THING</div>
+              <div className="settings-row-desc">Multi-pass overdrive: plan, execute, verify, refine. Uses more tokens but finishes the job.</div>
+            </div>
+            <div className="settings-row-ctl">
+              <button className={cx('toggle', draft.superMode && 'on')} onClick={() => set({ superMode: !draft.superMode })} />
+            </div>
+          </div>
+          <div className="settings-row" style={{ border: 0, paddingLeft: 0, paddingRight: 0 }}>
+            <div className="settings-row-info">
+              <div className="settings-row-title">Web search tools</div>
+              <div className="settings-row-desc">Let models search the web through your active search provider.</div>
+            </div>
+            <div className="settings-row-ctl">
+              <button className={cx('toggle', draft.searchEnabled && 'on')} onClick={() => set({ searchEnabled: !draft.searchEnabled })} />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AppearancePanel() {
+  const settings = useStore((s) => s.settings);
+  const update = useStore((s) => s.updateSettings);
+  if (!settings) return null;
+  const a = settings.appearance;
+  const patch = (p: Partial<typeof a>) => void update({ appearance: { ...a, ...p } });
+
+  return (
+    <div>
+      <div className="settings-header"><div><div className="settings-h1">Appearance</div><div className="settings-section-sub">Interface density, motion and effect intensity.</div></div></div>
+      <div className="settings-section">
+        <div className="settings-section-body">
+          <div className="settings-grid-2">
+            <label className="field">
+              <span>Density</span>
+              <select className="input" value={a.density} onChange={(e) => patch({ density: e.target.value as 'comfortable' | 'compact' })}>
+                <option value="comfortable">Comfortable</option>
+                <option value="compact">Compact</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Motion</span>
+              <select className="input" value={a.motion} onChange={(e) => patch({ motion: e.target.value as 'full' | 'reduced' })}>
+                <option value="full">Full — animated</option>
+                <option value="reduced">Reduced</option>
+              </select>
+            </label>
+          </div>
+          <div className="settings-row" style={{ border: 0, paddingLeft: 0, paddingRight: 0 }}>
+            <div className="settings-row-info"><div className="settings-row-title">ASCII / WebGL effects</div><div className="settings-row-desc">Boot loader, transitions and ambient totems.</div></div>
+            <div className="settings-row-ctl"><button className={cx('toggle', a.asciiEffects && 'on')} onClick={() => patch({ asciiEffects: !a.asciiEffects })} /></div>
+          </div>
+          <div className="settings-row" style={{ border: 0, paddingLeft: 0, paddingRight: 0 }}>
+            <div className="settings-row-info"><div className="settings-row-title">Activity panel</div><div className="settings-row-desc">Show the live step feed beside the conversation.</div></div>
+            <div className="settings-row-ctl"><button className={cx('toggle', a.showActivity && 'on')} onClick={() => patch({ showActivity: !a.showActivity })} /></div>
+          </div>
+          <label className="field">
+            <span>Code font size · {a.codeFontSize}px</span>
+            <input type="range" min={10} max={16} step={1} value={a.codeFontSize} onChange={(e) => patch({ codeFontSize: Number(e.target.value) })} />
+          </label>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DataPanel() {
+  const pushToast = useStore((s) => s.pushToast);
+  const refreshChats = useStore((s) => s.refreshChats);
+  const settings = useStore((s) => s.settings);
+  const update = useStore((s) => s.updateSettings);
+  async function info() { return api.app.info(); }
+  const [dataDir, setDataDir] = useState('');
+  useEffect(() => { void info().then((i: AppInfo) => setDataDir(i.userData)).catch(() => null); }, []);
+
+  return (
+    <div>
+      <div className="settings-header"><div><div className="settings-h1">Data & privacy</div><div className="settings-section-sub">Everything is stored locally. No telemetry, ever.</div></div></div>
+      <div className="settings-section">
+        <div className="settings-section-body">
+          <div className="settings-row">
+            <div className="settings-row-info"><div className="settings-row-title">Data folder</div><div className="settings-row-desc">{dataDir || 'loading…'}</div></div>
+            <div className="settings-row-ctl"><button className="btn btn-ghost" onClick={() => void api.app.openPath(dataDir)}>Reveal</button></div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-info"><div className="settings-row-title">Export sessions</div><div className="settings-row-desc">Write every chat to a JSON bundle you choose.</div></div>
+            <div className="settings-row-ctl"><button className="btn btn-ghost" onClick={async () => {
+              const file = await api.chats.export();
+              pushToast({ variant: file ? 'success' : 'info', title: file ? 'Exported' : 'Export cancelled', message: file || '' });
+            }}>Export</button></div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-info"><div className="settings-row-title">Auto-save</div><div className="settings-row-desc">Persist every message and tool result the moment it lands.</div></div>
+            <div className="settings-row-ctl"><button className={cx('toggle', settings?.data.autoSave && 'on')} onClick={() => {
+              if (!settings) return;
+              void update({ data: { ...settings.data, autoSave: !settings.data.autoSave } });
+            }} /></div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-info"><div className="settings-row-title">Delete all sessions</div><div className="settings-row-desc">Permanently remove every chat on this device.</div></div>
+            <div className="settings-row-ctl"><button className="btn btn-danger" onClick={async () => {
+              if (!window.confirm('Delete every session? This cannot be undone.')) return;
+              await api.chats.clear();
+              await refreshChats();
+              pushToast({ variant: 'success', title: 'Sessions cleared', message: 'All local chats removed.' });
+            }}>Delete all</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AboutPanel() {
+  const [info, setInfo] = useState<AppInfo | null>(null);
+  useEffect(() => { void api.app.info().then(setInfo).catch(() => null); }, []);
+  return (
+    <div>
+      <div className="settings-header"><div><div className="settings-h1">About AGwargon</div><div className="settings-section-sub">Agent Grind · built by Ardy</div></div></div>
+      <div className="settings-section">
+        <div className="settings-section-body">
+          <div className="notice"><Icon name="sparkles" size={14} />AGwargon is a local-first agentic workspace: any provider, any model, 150 tools, MCP everywhere, and a sculpted graphite interface.</div>
+          <div className="settings-grid-2">
+            <div className="settings-row"><div className="settings-row-info"><div className="settings-row-title">Version</div><div className="settings-row-desc">{info?.version || '1.0.0'}</div></div></div>
+            <div className="settings-row"><div className="settings-row-info"><div className="settings-row-title">Electron</div><div className="settings-row-desc">{info?.electron || '—'} · Chromium {info?.chrome || '—'}</div></div></div>
+            <div className="settings-row"><div className="settings-row-info"><div className="settings-row-title">Node</div><div className="settings-row-desc">{info?.node || '—'}</div></div></div>
+            <div className="settings-row"><div className="settings-row-info"><div className="settings-row-title">Platform</div><div className="settings-row-desc">{info?.platform || '—'}</div></div></div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-info"><div className="settings-row-title">Workspace</div><div className="settings-row-desc">{info?.workspace || '—'}</div></div>
+            <div className="settings-row-ctl"><button className="btn btn-ghost" onClick={() => info && void api.app.openPath(info.workspace)}>Open</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,416 @@
+import { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeTheme, session } from 'electron';
+import path from 'node:path';
+import fs from 'node:fs';
+import { settingsService } from './services/settings';
+import { secrets } from './services/secrets';
+import { logos } from './services/logos';
+import { llmService, inferCapabilities } from './services/llm';
+import { mcpService, mcpToolName } from './services/mcp';
+import { runSearch, searchStatus } from './services/search';
+import { chats } from './services/chats';
+import { executeTool, buildToolSchemas, toolInfos, toolCategories, getTool, GATEWAY_TOOLS } from './services/tools';
+import { closeAllBrowserSessions } from './services/tools/browser';
+import type { AppSettings, Chat, LlmToolSchema, StreamEvent, StreamRequest, ToolRunRequest } from '../shared/types';
+
+const isDev = Boolean(process.env.ELECTRON_RENDERER_URL);
+let mainWindow: BrowserWindow | null = null;
+let quitting = false;
+
+/* ------------------------------ window setup ------------------------------ */
+
+function rendererUrl(): string {
+  const hash = process.env.AGW_START_HASH ? `#${process.env.AGW_START_HASH}` : '';
+  return (process.env.ELECTRON_RENDERER_URL || `file://${path.join(__dirname, '../dist/index.html')}`) + hash;
+}
+
+function createWindow() {
+  const settings = settingsService().get();
+  mainWindow = new BrowserWindow({
+    width: 1460,
+    height: 940,
+    minWidth: 980,
+    minHeight: 640,
+    show: false,
+    frame: false,
+    titleBarStyle: 'hidden',
+    backgroundColor: settings.appearance?.density === 'compact' ? '#07080b' : '#050608',
+    title: 'AGwargon',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      spellcheck: true,
+      webSecurity: true,
+      backgroundThrottling: false,
+    },
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.show();
+    if (isDev) mainWindow?.webContents.openDevTools({ mode: 'detach' });
+  });
+
+  const send = (channel: string, payload: unknown) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+  };
+
+  mainWindow.on('maximize', () => send('win:maximized', true));
+  mainWindow.on('unmaximize', () => send('win:maximized', false));
+  mainWindow.on('enter-full-screen', () => send('win:maximized', true));
+  mainWindow.on('leave-full-screen', () => send('win:maximized', false));
+
+  mainWindow.on('close', (event) => {
+    if (!quitting) {
+      // Persist instantly on close, then let the window go.
+      try { settingsService().flushSync(); } catch { /* ignore */ }
+    }
+    void event;
+  });
+
+  mainWindow.on('closed', () => { mainWindow = null; });
+
+  // External links always open in the user's browser, never in-app.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  void mainWindow.loadURL(rendererUrl());
+}
+
+/* --------------------------------- MCP glue -------------------------------- */
+
+const mcpToolIndex = new Map<string, { serverId: string; tool: string }>();
+
+function syncMcpTools(serverId: string, tools: { name: string }[]) {
+  for (const [key, value] of [...mcpToolIndex.entries()]) {
+    if (value.serverId === serverId) mcpToolIndex.delete(key);
+  }
+  for (const tool of tools) {
+    mcpToolIndex.set(mcpToolName(serverId, tool.name), { serverId, tool: tool.name });
+  }
+}
+
+function mcpSchemas(): LlmToolSchema[] {
+  const out: LlmToolSchema[] = [];
+  for (const conn of mcpService().listConnections()) {
+    if (conn.status !== 'ready') continue;
+    const serverName = settingsService().raw().mcpServers.find((s) => s.id === conn.id)?.name || conn.id;
+    const detailed = mcpService().get(conn.id)?.tools ?? [];
+    for (const tool of detailed) {
+      out.push({
+        type: 'function',
+        function: {
+          name: mcpToolName(serverName, tool.name),
+          description: `[MCP ${serverName}] ${tool.description || tool.name}`,
+          parameters: (tool.inputSchema as Record<string, any>) || { type: 'object', properties: {} },
+        },
+      });
+    }
+  }
+  return out;
+}
+
+/* ----------------------------- tool execution ----------------------------- */
+
+interface PendingApproval {
+  resolve: (approved: boolean) => void;
+  timer: NodeJS.Timeout;
+}
+const pendingApprovals = new Map<string, PendingApproval>();
+
+function askApproval(init: { id: string; name: string; args: Record<string, unknown>; risk: string }): Promise<boolean> {
+  if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingApprovals.delete(init.id);
+      resolve(false);
+    }, 120000);
+    pendingApprovals.set(init.id, { resolve, timer });
+    mainWindow?.webContents.send('tool:approval-request', init);
+  });
+}
+
+ipcMain.handle('tool:approval-response', (_e, payload: { id: string; approved: boolean }) => {
+  const pending = pendingApprovals.get(payload.id);
+  if (pending) {
+    clearTimeout(pending.timer);
+    pendingApprovals.delete(payload.id);
+    pending.resolve(Boolean(payload.approved));
+    return { ok: true };
+  }
+  return { ok: false };
+});
+
+function toolContext() {
+  const settings = settingsService().raw();
+  const workspace = settings.workspaceDir || app.getPath('documents');
+  return {
+    workspace,
+    allowShell: settings.tools.allowShell !== false,
+    allowNetwork: settings.tools.allowNetwork !== false,
+    resolvePath: (p: string) => {
+      if (!p) return workspace;
+      let out = p.trim();
+      if (out === '~') out = app.getPath('home');
+      else if (out.startsWith('~/')) out = path.join(app.getPath('home'), out.slice(2));
+      return path.isAbsolute(out) ? path.normalize(out) : path.join(workspace, out);
+    },
+    log: (message: string) => { if (isDev) console.log('[tool]', message); },
+  };
+}
+
+/* ----------------------------------- IPC ---------------------------------- */
+
+function registerIpc() {
+  /* settings */
+  ipcMain.handle('settings:get', () => settingsService().get());
+  ipcMain.handle('settings:update', (_e, patch: Partial<AppSettings>) => {
+    const next = settingsService().update(patch);
+    return next;
+  });
+  ipcMain.handle('settings:setProviderKey', (_e, { id, key }: { id: string; key: string }) => settingsService().setProviderKey(id, key));
+  ipcMain.handle('settings:addProvider', (_e, input: any) => settingsService().addProvider(input));
+  ipcMain.handle('settings:updateProvider', (_e, { id, patch }: { id: string; patch: any }) => settingsService().updateProvider(id, patch));
+  ipcMain.handle('settings:removeProvider', (_e, id: string) => settingsService().removeProvider(id));
+  ipcMain.handle('settings:addModels', (_e, { providerId, models }: { providerId: string; models: any[] }) => settingsService().addModels(providerId, models));
+  ipcMain.handle('settings:removeModel', (_e, { providerId, modelId }: { providerId: string; modelId: string }) => settingsService().removeModel(providerId, modelId));
+  ipcMain.handle('settings:setSearchKey', (_e, { id, key }: { id: string; key: string }) => settingsService().setSearchKey(id, key));
+  ipcMain.handle('settings:upsertSearchProvider', (_e, input: any) => settingsService().upsertSearchProvider(input));
+  ipcMain.handle('settings:removeSearchProvider', (_e, id: string) => settingsService().removeSearchProvider(id));
+  ipcMain.handle('settings:chooseWorkspace', async () => {
+    const result = await dialog.showOpenDialog(mainWindow!, {
+      title: 'Choose AGwargon workspace',
+      properties: ['openDirectory', 'createDirectory'],
+      defaultPath: settingsService().raw().workspaceDir,
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return settingsService().update({ workspaceDir: result.filePaths[0] });
+  });
+
+  /* providers + streaming */
+  ipcMain.handle('llm:stream', async (event, req: StreamRequest) => {
+    const emit = (evt: StreamEvent) => {
+      if (!event.sender.isDestroyed()) event.sender.send('llm:event', evt);
+    };
+    await llmService().stream(req, emit);
+    return { ok: true };
+  });
+  ipcMain.handle('llm:abort', (_e, requestId: string) => { llmService().abort(requestId); return { ok: true }; });
+  ipcMain.handle('llm:abortAll', () => { llmService().abortAll(); return { ok: true }; });
+  ipcMain.handle('llm:listModels', (_e, providerId: string) => llmService().listModels(providerId));
+  ipcMain.handle('llm:testProvider', (_e, providerId: string) => llmService().testProvider(providerId));
+  ipcMain.handle('llm:infer', (_e, modelId: string) => inferCapabilities(modelId));
+
+  /* chats */
+  ipcMain.handle('chats:list', () => chats.list());
+  ipcMain.handle('chats:get', (_e, id: string) => chats.get(id));
+  ipcMain.handle('chats:save', (_e, chat: Chat) => chats.save(chat));
+  ipcMain.handle('chats:delete', (_e, id: string) => chats.delete(id));
+  ipcMain.handle('chats:clear', () => chats.clearAll());
+  ipcMain.handle('chats:search', (_e, query: string) => chats.search(query));
+  ipcMain.handle('chats:export', async () => {
+    const data = chats.exportAll();
+    const result = await dialog.showSaveDialog(mainWindow!, {
+      title: 'Export all conversations',
+      defaultPath: path.join(app.getPath('documents'), `agwargon-chats-${new Date().toISOString().slice(0, 10)}.json`),
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    fs.writeFileSync(result.filePath, JSON.stringify(data, null, 2), 'utf8');
+    return result.filePath;
+  });
+
+  /* tools */
+  ipcMain.handle('tools:list', () => ({ tools: toolInfos(), categories: toolCategories(), gateway: GATEWAY_TOOLS.map((g) => g.name) }));
+  ipcMain.handle('tools:schemas', (_e, opts: { disabled?: string[]; enabled?: string[]; exposeAll?: boolean }) => {
+    const settings = settingsService().raw();
+    return buildToolSchemas({
+      disabled: opts?.disabled ?? settings.tools.disabled,
+      enabled: opts?.enabled ?? settings.tools.enabled,
+      exposeAll: opts?.exposeAll ?? settings.tools.exposeAll ?? false,
+      extra: mcpSchemas(),
+    });
+  });
+  ipcMain.handle('tools:run', async (_e, request: ToolRunRequest) => {
+    const settings = settingsService().raw();
+    const started = Date.now();
+    const ctx = toolContext();
+
+    /* MCP tools are proxied to their server. */
+    if (request.name.startsWith('mcp_')) {
+      const entry = mcpToolIndex.get(request.name);
+      if (!entry) {
+        return { ok: false, name: request.name, error: 'That MCP tool is not connected any more. Reconnect the server in Settings → MCP.', durationMs: 0 };
+      }
+      try {
+        const result = await mcpService().callTool(entry.serverId, entry.tool, request.args || {});
+        return { ok: !result.isError, name: request.name, result: result.text, error: result.isError ? result.text : undefined, durationMs: Date.now() - started };
+      } catch (err: any) {
+        return { ok: false, name: request.name, error: String(err?.message || err), durationMs: Date.now() - started };
+      }
+    }
+
+    const tool = getTool(request.name) || GATEWAY_TOOLS.find((g) => g.name === request.name);
+    const risk = tool?.risk ?? 'safe';
+    const needsApproval = settings.tools.approvalMode === 'strict'
+      ? risk !== 'safe'
+      : settings.tools.approvalMode === 'confirm' && risk === 'danger';
+    if (needsApproval) {
+      const approved = await askApproval({
+        id: request.callId || `appr_${Date.now()}`,
+        name: request.name,
+        args: request.args || {},
+        risk,
+      });
+      if (!approved) {
+        return { ok: false, name: request.name, error: 'Denied by the user.', denied: true, durationMs: Date.now() - started, risk: risk as any };
+      }
+    }
+    return executeTool(request.name, request.args || {}, ctx);
+  });
+
+  /* mcp */
+  ipcMain.handle('mcp:connect', async (_e, serverId: string) => {
+    const settings = settingsService().raw();
+    const config = settings.mcpServers.find((s) => s.id === serverId);
+    if (!config) throw new Error('MCP server not found');
+    const tools = await mcpService().connect(config);
+    syncMcpTools(config.id, tools);
+    return tools;
+  });
+  ipcMain.handle('mcp:connectConfig', async (_e, config: any) => {
+    const tools = await mcpService().connect(config);
+    syncMcpTools(config.id, tools);
+    return tools;
+  });
+  ipcMain.handle('mcp:disconnect', async (_e, serverId: string) => {
+    await mcpService().disconnect(serverId);
+    syncMcpTools(serverId, []);
+    return { ok: true };
+  });
+  ipcMain.handle('mcp:list', () => mcpService().listConnections());
+  ipcMain.handle('mcp:call', async (_e, { serverId, tool, args }: { serverId: string; tool: string; args: Record<string, unknown> }) => {
+    return mcpService().callTool(serverId, tool, args || {});
+  });
+
+  /* search */
+  ipcMain.handle('search:run', async (_e, { query, opts }: { query: string; opts?: any }) => runSearch(query, opts || {}));
+  ipcMain.handle('search:status', () => searchStatus());
+
+  /* logos */
+  ipcMain.handle('logos:resolve', async (_e, { name, hint, force }: { name: string; hint?: string; force?: boolean }) => {
+    try { return await logos.resolve(name, hint, force); } catch { return ''; }
+  });
+
+  /* app + window */
+  ipcMain.handle('app:info', () => ({
+    name: 'AGwargon',
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    platform: process.platform,
+    userData: app.getPath('userData'),
+    workspace: settingsService().raw().workspaceDir,
+  }));
+  ipcMain.handle('app:openExternal', async (_e, url: string) => {
+    if (!/^https?:\/\//i.test(url)) throw new Error('Only http(s) links can be opened');
+    await shell.openExternal(url);
+    return { ok: true };
+  });
+  ipcMain.handle('app:openPath', async (_e, target: string) => {
+    const error = await shell.openPath(target);
+    if (error) throw new Error(error);
+    return { ok: true };
+  });
+  ipcMain.handle('app:reveal', (_e, target: string) => { shell.showItemInFolder(target); return { ok: true }; });
+  ipcMain.handle('app:quit', () => { quitting = true; app.quit(); return { ok: true }; });
+  ipcMain.handle('win:minimize', () => { mainWindow?.minimize(); return { ok: true }; });
+  ipcMain.handle('win:maximize', () => {
+    if (!mainWindow) return { maximized: false };
+    if (mainWindow.isMaximized()) mainWindow.unmaximize(); else mainWindow.maximize();
+    return { maximized: mainWindow.isMaximized() };
+  });
+  ipcMain.handle('win:close', () => { mainWindow?.close(); return { ok: true }; });
+  ipcMain.handle('win:isMaximized', () => mainWindow?.isMaximized() ?? false);
+}
+
+/* --------------------------------- startup -------------------------------- */
+
+app.disableHardwareAcceleration;
+nativeTheme.themeSource = 'dark';
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
+
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+      callback(['clipboard-read', 'clipboard-sanitized-write', 'notifications'].includes(permission));
+    });
+
+    registerIpc();
+
+    mcpService().onStatus((serverId, status, error, tools) => {
+      if (tools) syncMcpTools(serverId, tools);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('mcp:status', {
+          serverId, status, error,
+          tools: tools?.map((t) => ({ name: t.name, description: t.description })),
+        });
+      }
+    });
+
+    createWindow();
+
+    // Auto-start MCP servers marked autoStart once the window is ready.
+    mainWindow?.webContents.on('console-message', (_e, level, message, line, sourceId) => {
+      if (process.env.AGW_DEBUG) console.log(`[renderer:${level}] ${message} (${sourceId}:${line})`);
+    });
+    mainWindow?.webContents.once('did-finish-load', () => {
+      const settings = settingsService().raw();
+      for (const server of settings.mcpServers) {
+        if (server.enabled && server.autoStart) {
+          mcpService().connect(server)
+            .then((tools) => syncMcpTools(server.id, tools))
+            .catch((err) => console.warn('[mcp] autostart failed', server.name, err?.message));
+        }
+      }
+    });
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+
+  app.on('before-quit', () => {
+    quitting = true;
+    try { settingsService().flushSync(); } catch { /* ignore */ }
+    closeAllBrowserSessions();
+    void mcpService().disconnectAll();
+    llmService().abortAll();
+  });
+}
+
+process.on('uncaughtException', (err) => {
+  console.error('[main] uncaught', err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[main] unhandled rejection', reason);
+});
