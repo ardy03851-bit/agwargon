@@ -313,6 +313,10 @@ export interface AppSettings {
   thoughtLevel: ThoughtLevelId;
   superMode: boolean;
   defaultCooldownMs: number;
+  /** Wait out provider rate limits and resume automatically instead of surfacing an error. */
+  cooldownWait: boolean;
+  /** How many times a rate-limited request may pause and retry. */
+  cooldownMaxRetries: number;
   maxAgentSteps: number;
   superMaxSteps: number;
   temperature: number;

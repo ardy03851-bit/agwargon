@@ -62,6 +62,8 @@ function defaultSettings(): AppSettings {
     thoughtLevel: 'medium',
     superMode: false,
     defaultCooldownMs: 7000,
+    cooldownWait: true,
+    cooldownMaxRetries: 6,
     maxAgentSteps: 16,
     superMaxSteps: 48,
     temperature: 0.45,
@@ -102,9 +104,12 @@ class SettingsService {
   private migrate() {
     const s = this.store.get();
     if (!s.version) s.version = CURRENT_SETTINGS_VERSION;
+    let changed = false;
+    if (typeof s.cooldownWait !== 'boolean') { s.cooldownWait = true; changed = true; }
+    if (!Number.isFinite(s.cooldownMaxRetries) || s.cooldownMaxRetries < 0) { s.cooldownMaxRetries = 6; changed = true; }
+    if (!Number.isFinite(s.defaultCooldownMs) || s.defaultCooldownMs < 0) { s.defaultCooldownMs = 7000; changed = true; }
     // Ensure any provider added by a newer build appears once.
     const known = new Set(s.providers.map((p) => p.id));
-    let changed = false;
     for (const preset of PROVIDER_PRESETS) {
       if (!known.has(preset.id)) {
         s.providers.push(makeProviderFromPreset(preset));

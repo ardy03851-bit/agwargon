@@ -93,6 +93,8 @@ function GeneralPanel() {
             maxAgentSteps: draft.maxAgentSteps,
             superMaxSteps: draft.superMaxSteps,
             defaultCooldownMs: draft.defaultCooldownMs,
+            cooldownWait: draft.cooldownWait,
+            cooldownMaxRetries: draft.cooldownMaxRetries,
             thoughtLevel: draft.thoughtLevel,
             superMode: draft.superMode,
             searchEnabled: draft.searchEnabled,
@@ -152,7 +154,7 @@ function GeneralPanel() {
               <input className="input" type="number" value={draft.maxTokens} onChange={(e) => set({ maxTokens: Number(e.target.value) })} />
             </label>
           </div>
-          <div className="settings-grid-3">
+          <div className="settings-grid-2">
             <label className="field">
               <span>Max agent steps</span>
               <input className="input" type="number" value={draft.maxAgentSteps} onChange={(e) => set({ maxAgentSteps: Number(e.target.value) })} />
@@ -160,10 +162,6 @@ function GeneralPanel() {
             <label className="field">
               <span>SUPER max steps</span>
               <input className="input" type="number" value={draft.superMaxSteps} onChange={(e) => set({ superMaxSteps: Number(e.target.value) })} />
-            </label>
-            <label className="field">
-              <span>Cooldown (ms)</span>
-              <input className="input" type="number" value={draft.defaultCooldownMs} onChange={(e) => set({ defaultCooldownMs: Number(e.target.value) })} />
             </label>
           </div>
           <div className="settings-row" style={{ border: 0, paddingLeft: 0, paddingRight: 0 }}>
@@ -183,6 +181,38 @@ function GeneralPanel() {
             <div className="settings-row-ctl">
               <SculptedSwitch checked={draft.searchEnabled} label="Web search tools" onChange={(next) => set({ searchEnabled: next })} />
             </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="settings-section">
+        <div className="settings-section-head">
+          <div>
+            <div className="settings-section-title">Cooldown &amp; rate limits</div>
+            <div className="settings-section-sub">Pause calmly when a provider asks you to slow down, then continue the same task automatically.</div>
+          </div>
+        </div>
+        <div className="settings-section-body">
+          <div className="settings-row" style={{ border: 0, paddingLeft: 0, paddingRight: 0 }}>
+            <div className="settings-row-info">
+              <div className="settings-row-title">Pause and resume after rate limits</div>
+              <div className="settings-row-desc">Instead of showing an error on a 429 or busy provider, the model relaxes through the cooldown and carries on exactly where it stopped.</div>
+            </div>
+            <div className="settings-row-ctl">
+              <SculptedSwitch checked={draft.cooldownWait} label="Pause and resume after rate limits" onChange={(next) => set({ cooldownWait: next })} />
+            </div>
+          </div>
+          <div className="settings-grid-2">
+            <label className="field">
+              <span>Default cooldown (ms)</span>
+              <input className="input" type="number" min={0} step={500} value={draft.defaultCooldownMs} onChange={(e) => set({ defaultCooldownMs: Math.max(0, Number(e.target.value)) })} />
+              <div className="field-hint">Used between calls when a model or provider has no cooldown of its own. 7000 ms is a good fit for 7-second limits.</div>
+            </label>
+            <label className="field">
+              <span>Maximum pauses per request</span>
+              <input className="input" type="number" min={0} max={20} value={draft.cooldownMaxRetries} onChange={(e) => set({ cooldownMaxRetries: Math.min(20, Math.max(0, Number(e.target.value))) })} />
+              <div className="field-hint">How many times one request may pause and retry. Each pause honours the provider's retry delay when it sends one.</div>
+            </label>
           </div>
         </div>
       </div>

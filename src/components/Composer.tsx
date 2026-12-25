@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { THOUGHT_LEVELS, SUPER_MODE } from '../../shared/presets';
 import type { ThoughtLevelId } from '../../shared/types';
 import { Icon } from '../lib/icons';
@@ -77,6 +77,13 @@ export function Composer({ compact = false }: { compact?: boolean }) {
     if (streaming.active) bar.closeDropdown?.();
   }, [streaming.active]);
 
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (streaming.cooldownUntil <= Date.now()) return;
+    const timer = setInterval(() => tick((n) => n + 1), 400);
+    return () => clearInterval(timer);
+  }, [streaming.cooldownUntil]);
+
   const cooldownLeft = streaming.cooldownUntil > Date.now()
     ? Math.ceil((streaming.cooldownUntil - Date.now()) / 1000)
     : 0;
@@ -94,7 +101,7 @@ export function Composer({ compact = false }: { compact?: boolean }) {
       {cooldownLeft > 0 && (
         <div className="cooldown">
           <span className="cd-ring" style={{ ['--cd' as any]: `${cooldownLeft}s` }} />
-          <span>Model cooling down · resuming in {cooldownLeft}s</span>
+          <span>Pausing for the model cooldown · continuing automatically in {cooldownLeft}s</span>
         </div>
       )}
 

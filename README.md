@@ -17,7 +17,7 @@ AGwargon is an Electron app that puts a full autonomous agent loop on your own m
 - **SUPER ULTRA AI THING.** A multi-pass overdrive mode: plan, execute, critique, verify, repair — with more steps, more effort and a relentless self-checking loop.
 - **Thought levels.** Instant, Low, Medium, High, Ultra and Super, each with its own colour, token budget and reasoning behaviour. The composer dropdown is the level picker.
 - **Live thinking.** Streaming reasoning, tool calls with arguments and results, durations, errors and a step-by-step activity panel.
-- **Cooldown aware.** Providers with a 7 second (or any) cooldown are respected: the app pauses, tells you, then lets the model continue the same task instead of failing.
+- **Cooldown aware.** Providers with a 7 second (or any) cooldown are respected: the app pauses, shows a live countdown, then continues the same task automatically. A setting controls the default interval and how many times a rate-limited request may relax and retry.
 - **Instant persistence.** Chats, settings and secrets are written locally as they change. No account, no cloud, no telemetry.
 - **Built for long sessions.** Export any chat as Markdown, jump to session search with Ctrl/Cmd+K, bulk-enable or disable whole tool categories, and let ambient WebGL totems keep empty states alive.
 
@@ -25,7 +25,7 @@ AGwargon is an Electron app that puts a full autonomous agent loop on your own m
 
 ## Install (Windows)
 
-1. Download `AGwargon-Setup-1.1.0.exe` from the [latest release](../../releases/latest).
+1. Download `AGwargon-Setup-1.1.1.exe` from the [latest release](../../releases/latest).
 2. Run it. The installer is per-user friendly and lets you choose the install directory.
 3. Launch **AGwargon**, open **Settings → Providers**, pick a preset, paste your API key and press **Apply**.
 
@@ -113,6 +113,15 @@ Toggle **SUPER** in the composer. The agent runs a multi-pass loop instead of a 
 5. **Repair** — fix what failed and repeat until it holds.
 
 SUPER raises the step ceiling, reasoning budget and retry tolerance. It is slower on purpose and visibly shows each pass.
+
+---
+
+## What's new in 1.1.1
+
+- **Pause and resume on rate limits.** A 429, 500, 502 or 503 no longer ends the run after a couple of retries. AGwargon now relaxes through the provider's cooldown, shows a live countdown in the composer, and resumes the exact same request with all previous context intact.
+- **The cooldown setting now actually works.** The default cooldown applies whenever a model or provider does not define its own, so a 7-second limit is respected without extra configuration.
+- **New controls in Settings → General → Cooldown & rate limits.** Turn automatic pause-and-resume on or off, set the default cooldown in milliseconds, and choose how many pauses one request may use.
+- **Safer retries.** A request that has already streamed part of an answer is never retried, so a late provider error cannot duplicate text. Rate-limit codes delivered inside a stream are recognised too.
 
 ---
 

@@ -152,12 +152,19 @@ export class LlmService {
       return;
     }
 
-    const cooldown = Math.max(0, model.cooldownMs ?? provider.cooldownMs ?? 0);
+    // Interval between calls: model override, then provider override, then the
+    // global default. A zero or missing value inherits the next level.
+    const modelCooldown = Math.max(0, model.cooldownMs ?? 0);
+    const providerCooldown = Math.max(0, provider.cooldownMs ?? 0);
+    const defaultCooldown = Math.max(0, Number(settings.defaultCooldownMs) || 0);
+    const cooldown = modelCooldown || providerCooldown || defaultCooldown;
+    const waitOutLimits = settings.cooldownWait !== false;
+    const maxPauses = Math.min(20, Math.max(0, Math.floor(Number(settings.cooldownMaxRetries) || 0)));
     const gateKey = `${provider.id}:${model.id}`;
 
     try {
       await rateGate.wait(gateKey, cooldown, (until) => {
-        emit({ requestId: req.requestId, type: 'cooldown', until, reason: 'Model cooldown', attempt: 0 });
+        emit({ requestId: req.requestId, type: 'cooldown', until, reason: 'Waiting for the model cooldown', attempt: 0 });
       });
       if (controller.signal.aborted) return;
       emit({ requestId: req.requestId, type: 'start', at: Date.now() });
@@ -166,29 +173,55 @@ export class LlmService {
       // Retry loop handles 429 / 503 with provider-specified waits.
       for (;;) {
         attempt += 1;
+        // Only retry if this attempt has not already streamed content to the
+        // user; otherwise a retry would duplicate a partial answer.
+        let produced = false;
+        const attemptEmit: Emit = (event) => {
+          if (event.type === 'text' || event.type === 'reasoning' || event.type === 'tool_calls') produced = true;
+          emit(event);
+        };
         try {
           if (provider.kind === 'anthropic') {
-            await this.streamAnthropic(req, provider, model, key, emit, controller.signal);
+            await this.streamAnthropic(req, provider, model, key, attemptEmit, controller.signal);
           } else if (provider.kind === 'google') {
-            await this.streamGoogle(req, provider, model, key, emit, controller.signal);
+            await this.streamGoogle(req, provider, model, key, attemptEmit, controller.signal);
           } else {
-            await this.streamOpenAI(req, provider, model, key, emit, controller.signal);
+            await this.streamOpenAI(req, provider, model, key, attemptEmit, controller.signal);
           }
           return;
         } catch (err: any) {
           if (controller.signal.aborted) return;
-          const status = err?.statusCode as number | undefined;
-          const retryable = status === 429 || status === 503 || status === 502 || status === 500;
-          if (retryable && attempt <= 2) {
-            const waitMs = err?.waitMs ?? Math.min(30000, 1500 * attempt * attempt);
-            emit({ requestId: req.requestId, type: 'cooldown', until: Date.now() + waitMs, reason: status === 429 ? 'Rate limited by provider' : 'Provider busy', attempt });
+          const rawStatus = err?.statusCode as number | string | undefined;
+          const status = typeof rawStatus === 'number' ? rawStatus : Number(rawStatus);
+          const message = String(err?.message || err);
+          const rateLimited = status === 429 || /rate.?limit|too many requests|quota exceeded|overloaded/i.test(message);
+          const retryable = rateLimited || status === 503 || status === 502 || status === 500;
+          if (retryable && !produced && waitOutLimits && attempt <= maxPauses) {
+            // Pause calmly, show the countdown, then continue the same request.
+            // Prefer the provider's Retry-After; otherwise use the configured
+            // cooldown for rate limits and a short exponential backoff for outages.
+            const backoff = rateLimited
+              ? Math.max(defaultCooldown, 2000 * attempt)
+              : Math.min(30000, 1500 * attempt * attempt);
+            const waitMs = Math.min(180000, Math.max(Number(err?.waitMs) || 0, backoff));
+            emit({
+              requestId: req.requestId,
+              type: 'cooldown',
+              until: Date.now() + waitMs,
+              reason: rateLimited ? 'Rate limited by the provider — pausing, then continuing' : 'Provider is busy — pausing, then continuing',
+              attempt,
+            });
             await sleep(waitMs);
+            if (controller.signal.aborted) return;
             continue;
           }
+          const baseMessage = secrets.redact(message);
           emit({
             requestId: req.requestId,
             type: 'error',
-            message: secrets.redact(String(err?.message || err)),
+            message: retryable && waitOutLimits && !produced
+              ? `${baseMessage} Paused and retried ${maxPauses} time${maxPauses === 1 ? '' : 's'}, but the provider is still limiting. Raise the retry limit in Settings → General.`
+              : baseMessage,
             retryable,
             status,
           });
