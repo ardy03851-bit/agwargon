@@ -91,3 +91,34 @@ describe('cooldown pause and resume', () => {
     vi.useRealTimers();
   });
 });
+
+describe('finish reason handling', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    state.settings.cooldownWait = true;
+    state.settings.defaultCooldownMs = 0;
+  });
+
+  it('reports an OpenAI length stop so the agent can continue', async () => {
+    const sse = [
+      'data: {"choices":[{"delta":{"content":"Two words"},"finish_reason":"length"}]}',
+      '',
+      'data: [DONE]',
+      '',
+    ].join('\n');
+    globalThis.fetch = vi.fn(async () => new Response(sse, {
+      status: 200, headers: { 'content-type': 'text/event-stream' },
+    })) as any;
+
+    const events: any[] = [];
+    await new LlmService().stream({
+      requestId: 'req-length', providerId: 'mock', modelId: 'mock-model',
+      messages: [{ role: 'user', content: 'hello' }],
+    }, (event) => events.push(event));
+
+    const done = events.find((event) => event.type === 'done');
+    expect(done).toBeTruthy();
+    expect(done.finishReason).toBe('length');
+    vi.useRealTimers();
+  });
+});

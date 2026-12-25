@@ -186,6 +186,7 @@ export const useStore = create<State>((set, get) => {
       let step = 0;
       let finished = false;
       let continuations = 0;
+      let emptyRetries = 0;
       const passStart = Date.now();
 
       while (step < maxSteps && !finished) {
@@ -289,6 +290,27 @@ export const useStore = create<State>((set, get) => {
             }],
           }));
           continue;
+        }
+
+        /* An empty response is a provider failure, never a finished task. */
+        if (!result.text.trim() && !result.toolCalls.length && !get().streaming.aborted) {
+          if (emptyRetries < 2) {
+            emptyRetries += 1;
+            patchChat((chat) => ({
+              ...chat,
+              messages: [...chat.messages, {
+                id: uid('msg'),
+                role: 'user',
+                hidden: true,
+                createdAt: Date.now(),
+                content: 'Your previous response ended without any visible answer or tool call. Continue now: either call the next tool you need or produce the full answer. Do not return an empty response.',
+              }],
+            }));
+            continue;
+          }
+          finalError = 'The provider returned an empty response twice. This is usually a temporary model or provider issue — try again, or switch models.';
+          patchMessage(targetId, (m) => ({ ...m, error: finalError }));
+          break;
         }
 
         finished = true;

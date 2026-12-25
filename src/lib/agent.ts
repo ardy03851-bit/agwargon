@@ -107,7 +107,27 @@ export async function streamOnce(
   });
 
   try {
-    await api.llm.stream({ ...request, requestId });
+    const final = await api.llm.stream({ ...request, requestId });
+    // The invoke reply carries a final copy of the stream. Reconcile it with
+    // the live events so a late tool call or the tail of an answer can never
+    // be lost while this listener is being torn down.
+    if (final?.text && final.text.length > text.length && final.text.startsWith(text)) {
+      const delta = final.text.slice(text.length);
+      text = final.text;
+      handlers.onText?.(delta, text);
+    }
+    if (final?.reasoning && final.reasoning.length > reasoning.length && final.reasoning.startsWith(reasoning)) {
+      const delta = final.reasoning.slice(reasoning.length);
+      reasoning = final.reasoning;
+      handlers.onReasoning?.(delta, reasoning);
+    }
+    if (final?.toolCalls?.length) {
+      toolCalls.length = 0;
+      toolCalls.push(...final.toolCalls);
+    }
+    if (final?.usage) usage = final.usage;
+    if (final?.finishReason) finishReason = final.finishReason;
+    if (final?.error) error = final.error;
   } catch (err: any) {
     error = error || String(err?.message || err);
   } finally {

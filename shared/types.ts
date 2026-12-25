@@ -178,6 +178,18 @@ export interface StreamRequest {
   reasoning?: 'none' | 'low' | 'medium' | 'high';
 }
 
+/** Final state of a streamed request, returned with the IPC call itself so no
+ * terminal event can be lost while the renderer unsubscribes. */
+export interface LlmStreamResult {
+  ok: boolean;
+  text?: string;
+  reasoning?: string;
+  toolCalls?: LlmToolCall[];
+  usage?: Usage;
+  finishReason?: string;
+  error?: string;
+}
+
 export type StreamEvent =
   | { requestId: string; type: 'start'; at: number }
   | { requestId: string; type: 'text'; delta: string }

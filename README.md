@@ -25,7 +25,7 @@ AGwargon is an Electron app that puts a full autonomous agent loop on your own m
 
 ## Install (Windows)
 
-1. Download `AGwargon-Setup-1.1.1.exe` from the [latest release](../../releases/latest).
+1. Download `AGwargon-Setup-1.1.2.exe` from the [latest release](../../releases/latest).
 2. Run it. The installer is per-user friendly and lets you choose the install directory.
 3. Launch **AGwargon**, open **Settings → Providers**, pick a preset, paste your API key and press **Apply**.
 
@@ -113,6 +113,15 @@ Toggle **SUPER** in the composer. The agent runs a multi-pass loop instead of a 
 5. **Repair** — fix what failed and repeat until it holds.
 
 SUPER raises the step ceiling, reasoning budget and retry tolerance. It is slower on purpose and visibly shows each pass.
+
+---
+
+## What's new in 1.1.2
+
+- **No more silent stops.** A reply that ends without any text or tool call is now treated as a provider failure: AGwargon nudges the model to continue, and if it stays empty it shows a clear error instead of quietly ending the turn.
+- **Truncated answers are detected.** OpenAI-compatible and Gemini stop reasons are now read correctly, so an answer cut off by the output limit continues automatically instead of looking finished after a few words.
+- **No lost tool calls at the end of a stream.** The final text and tool calls now travel back with the request result as well as through live events, so a late IPC event can no longer vanish while the listener closes. This was the likely cause of the agent appearing to start a step and then do nothing.
+- Regression tests cover truncated responses and final-event recovery.
 
 ---
 

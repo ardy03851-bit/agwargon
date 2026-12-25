@@ -10,7 +10,7 @@ import { runSearch, searchStatus } from './services/search';
 import { chats } from './services/chats';
 import { executeTool, buildToolSchemas, toolInfos, toolCategories, getTool, GATEWAY_TOOLS } from './services/tools';
 import { closeAllBrowserSessions } from './services/tools/browser';
-import type { AppSettings, Chat, LlmToolSchema, StreamEvent, StreamRequest, ToolRunRequest } from '../shared/types';
+import type { AppSettings, Chat, LlmStreamResult, LlmToolCall, LlmToolSchema, StreamEvent, StreamRequest, ToolRunRequest, Usage } from '../shared/types';
 
 const isDev = Boolean(process.env.ELECTRON_RENDERER_URL);
 let mainWindow: BrowserWindow | null = null;
@@ -191,12 +191,27 @@ function registerIpc() {
   });
 
   /* providers + streaming */
-  ipcMain.handle('llm:stream', async (event, req: StreamRequest) => {
+  ipcMain.handle('llm:stream', async (event, req: StreamRequest): Promise<LlmStreamResult> => {
+    let text = '';
+    let reasoning = '';
+    let toolCalls: LlmToolCall[] | undefined;
+    let usage: Usage | undefined;
+    let finishReason: string | undefined;
+    let error: string | undefined;
     const emit = (evt: StreamEvent) => {
+      // Keep the terminal state locally as well as streaming it. The invoke
+      // reply then carries a reliable copy even if a late IPC event races the
+      // renderer's unsubscribe.
+      if (evt.type === 'text') text += evt.delta;
+      else if (evt.type === 'reasoning') reasoning += evt.delta;
+      else if (evt.type === 'tool_calls') toolCalls = evt.calls;
+      else if (evt.type === 'usage') usage = evt.usage;
+      else if (evt.type === 'done') finishReason = evt.finishReason;
+      else if (evt.type === 'error') error = evt.message;
       if (!event.sender.isDestroyed()) event.sender.send('llm:event', evt);
     };
     await llmService().stream(req, emit);
-    return { ok: true };
+    return { ok: true, text, reasoning, toolCalls, usage, finishReason, error };
   });
   ipcMain.handle('llm:abort', (_e, requestId: string) => { llmService().abort(requestId); return { ok: true }; });
   ipcMain.handle('llm:abortAll', () => { llmService().abortAll(); return { ok: true }; });

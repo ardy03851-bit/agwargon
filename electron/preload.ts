@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
-  AppSettings, AppInfo, Chat, LlmToolSchema, McpStatusEvent, ProviderTestResult,
+  AppSettings, AppInfo, Chat, LlmStreamResult, LlmToolSchema, McpStatusEvent, ProviderTestResult,
   StreamEvent, StreamRequest, ToolInfo, ToolRunRequest, ToolRunResult,
 } from '../shared/types';
 
@@ -38,7 +38,7 @@ const api = {
     chooseWorkspace: (): Promise<AppSettings | null> => ipcRenderer.invoke('settings:chooseWorkspace'),
   },
   llm: {
-    stream: (req: StreamRequest): Promise<{ ok: boolean }> => ipcRenderer.invoke('llm:stream', req),
+    stream: (req: StreamRequest): Promise<LlmStreamResult> => ipcRenderer.invoke('llm:stream', req),
     abort: (requestId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('llm:abort', requestId),
     abortAll: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('llm:abortAll'),
     listModels: (providerId: string): Promise<{ ok: boolean; models: string[]; message: string; latencyMs: number }> => ipcRenderer.invoke('llm:listModels', providerId),

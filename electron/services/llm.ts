@@ -30,6 +30,16 @@ function normalizeError(status: number, body: string): string {
   return `Request failed (${status}). ${trimmed}`;
 }
 
+/** Map provider-specific stop reasons onto the small set the agent acts on. */
+function normalizeFinishReason(reason?: string): string | undefined {
+  if (!reason) return undefined;
+  const value = reason.toLowerCase();
+  if (value === 'length' || value.includes('max_token') || value.includes('max_output')) return 'length';
+  if (value === 'tool_calls' || value === 'tool_use' || value === 'function_call') return 'tool_calls';
+  if (value === 'stop' || value === 'end_turn' || value === 'complete' || value === 'completed') return 'stop';
+  return reason;
+}
+
 function retryAfterMs(headers: Headers, body: string): number | null {
   const ra = headers.get('retry-after');
   if (ra) {
@@ -297,6 +307,7 @@ export class LlmService {
     let finished = false;
     const toolAcc = new Map<number, { id: string; name: string; arguments: string }>();
     let usage: Usage | null = null;
+    let finishReason: string | undefined;
 
     while (!finished) {
       const { done, value } = await reader.read();
@@ -334,9 +345,7 @@ export class LlmService {
               });
             }
           }
-          if (choice.finish_reason === 'tool_calls' || choice.finish_reason === 'stop' || choice.finish_reason === 'length') {
-            // finish_reason may arrive before [DONE]; keep reading for usage
-          }
+          if (choice.finish_reason) finishReason = normalizeFinishReason(choice.finish_reason);
         }
         if (json.usage) {
           usage = {
@@ -352,7 +361,7 @@ export class LlmService {
       emit({ requestId: req.requestId, type: 'tool_calls', calls: [...toolAcc.values()].filter((c) => c.name) });
     }
     if (usage) emit({ requestId: req.requestId, type: 'usage', usage });
-    emit({ requestId: req.requestId, type: 'done' });
+    emit({ requestId: req.requestId, type: 'done', finishReason });
   }
 
   private toOpenAIMessage(m: CanonMessage): any {
@@ -510,7 +519,7 @@ export class LlmService {
       });
     }
     if (usage) emit({ requestId: req.requestId, type: 'usage', usage });
-    emit({ requestId: req.requestId, type: 'done', finishReason: stopReason });
+    emit({ requestId: req.requestId, type: 'done', finishReason: normalizeFinishReason(stopReason) });
   }
 
   /* --------------------------------- Gemini -------------------------------- */
@@ -585,6 +594,7 @@ export class LlmService {
     const decoder = new TextDecoder();
     let buffer = '';
     let usage: Usage | null = null;
+    let finishReason: string | undefined;
     const calls: { id: string; name: string; arguments: string }[] = [];
 
     for (;;) {
@@ -606,6 +616,7 @@ export class LlmService {
           throw err;
         }
         const cand = json.candidates?.[0];
+        if (cand?.finishReason) finishReason = normalizeFinishReason(cand.finishReason);
         for (const part of cand?.content?.parts ?? []) {
           if (part.thought && part.text) emit({ requestId: req.requestId, type: 'reasoning', delta: part.text });
           else if (part.text) emit({ requestId: req.requestId, type: 'text', delta: part.text });
@@ -628,7 +639,7 @@ export class LlmService {
     }
     if (calls.length) emit({ requestId: req.requestId, type: 'tool_calls', calls });
     if (usage) emit({ requestId: req.requestId, type: 'usage', usage });
-    emit({ requestId: req.requestId, type: 'done' });
+    emit({ requestId: req.requestId, type: 'done', finishReason });
   }
 
   /* ------------------------------- Discovery -------------------------------- */
