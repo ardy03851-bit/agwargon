@@ -256,7 +256,7 @@ export const useStore = create<State>((set, get) => {
             toolCalls: [...(m.toolCalls || []), ...records],
             blocks: appendToolBlocks(m.blocks, records.map((r) => r.id), () => uid('blk')),
             steps: [...(m.steps || []), ...records.map((r) => ({
-              id: uid('step'), kind: 'tool' as const, label: r.name, at: Date.now(), status: 'running' as const,
+              id: uid('step'), kind: 'tool' as const, label: r.name, callId: r.id, at: Date.now(), status: 'running' as const,
             }))],
           }));
 
@@ -289,7 +289,9 @@ export const useStore = create<State>((set, get) => {
                   risk: run.risk,
                 }
                 : c)),
-              steps: (m.steps || []).map((s) => (s.label === record.name && s.status === 'running'
+              // Match on the call id: two calls to the same tool used to share
+              // a label and overwrite each other's status.
+              steps: (m.steps || []).map((s) => (s.callId === record.id
                 ? { ...s, status: run.ok ? 'done' as const : 'error' as const, detail: run.ok ? `${run.durationMs}ms` : run.error }
                 : s)),
             }));

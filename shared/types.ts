@@ -246,6 +246,8 @@ export interface AgentStep {
   detail?: string;
   at: number;
   status?: 'running' | 'done' | 'error';
+  /** Tool call this step reports on, so repeated tool names stay unambiguous. */
+  callId?: string;
 }
 
 /** Ordered presentation blocks for an assistant turn. Text and tool activity

@@ -1,6 +1,7 @@
 import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { McpServerConfig } from '../../shared/types';
 import { secrets } from './secrets';
+import { resolveStudioLaunch } from './roblox';
 
 /**
  * Minimal, dependency-free MCP client.
@@ -51,9 +52,30 @@ export function mcpToolName(serverName: string, tool: string): string {
   return `mcp_${clean}`;
 }
 
+/** Pull Studio instance ids out of a list_roblox_studios result, whatever its shape. */
+function extractStudioIds(text: string): string[] {
+  const ids = new Set<string>();
+  const collect = (value: any, depth = 0) => {
+    if (!value || depth > 6) return;
+    if (Array.isArray(value)) { for (const item of value) collect(item, depth + 1); return; }
+    if (typeof value !== 'object') return;
+    for (const [key, raw] of Object.entries(value)) {
+      if ((key === 'studio_id' || key === 'studioId') && typeof raw === 'string' && raw) ids.add(raw);
+      else collect(raw, depth + 1);
+    }
+  };
+  try { collect(JSON.parse(text)); } catch { /* fall through to the regex */ }
+  if (!ids.size) {
+    for (const match of text.matchAll(/"(?:studio_id|studioId)"\s*:\s*"([^"]+)"/g)) ids.add(match[1]);
+  }
+  return [...ids];
+}
+
 export class McpService {
   private conns = new Map<string, McpConnection>();
   private listener: StatusListener | null = null;
+  /** Studio ids per connection, so a burst of tool calls lists studios once. */
+  private studioCache = new Map<string, { ids: string[]; at: number }>();
 
   onStatus(fn: StatusListener) {
     this.listener = fn;
@@ -108,8 +130,10 @@ export class McpService {
       const cfg = conn.config;
       if (!cfg.command) return reject(new Error('No command configured for stdio server'));
       let proc: ChildProcessWithoutNullStreams;
+      // Roblox's mcp.bat is unreliable; talk to StudioMCP.exe when it is there.
+      const direct = cfg.command ? resolveStudioLaunch(cfg.command, cfg.args ?? [], process.env, process.platform) : null;
       try {
-        proc = spawn(cfg.command, cfg.args ?? [], {
+        proc = spawn(direct?.command ?? cfg.command, direct?.args ?? cfg.args ?? [], {
           env: {
             ...process.env,
             ...Object.fromEntries(Object.entries(cfg.env ?? {}).map(([k, v]) => [k, expandSecret(v)])),
@@ -247,10 +271,51 @@ export class McpService {
     conn.proc?.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, params }) + '\n');
   }
 
+  /**
+   * Studio tools address a specific Studio instance through `studio_id`.
+   * A model that omits it, or reuses an id from a previous session, gets an
+   * error from Studio and nothing happens in the place. Resolve the live id and
+   * put it in the call instead of letting that failure through.
+   */
+  private async withStudioId(conn: McpConnection, toolName: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (toolName === 'list_roblox_studios') return args;
+    // Only Roblox Studio exposes this discovery tool; anything else with a
+    // `studio_id` property is left exactly as the model sent it.
+    if (!conn.tools.some((t) => t.name === 'list_roblox_studios')) return args;
+    const tool = conn.tools.find((t) => t.name === toolName);
+    const properties = (tool?.inputSchema as any)?.properties ?? {};
+    const key = 'studio_id' in properties ? 'studio_id' : 'studioId' in properties ? 'studioId' : null;
+    if (!key) return args;
+    const supplied = typeof args[key] === 'string' ? String(args[key]) : '';
+    let ids = await this.liveStudioIds(conn);
+    if (supplied && ids.includes(supplied)) return args;
+    // The supplied id is unknown or absent: refresh once before overriding it.
+    if (supplied || !ids.length) ids = await this.liveStudioIds(conn, true);
+    if (!ids.length) {
+      throw new Error('Roblox Studio is not reachable. Open a place in Studio with "Enable Studio as MCP server" turned on, then try again.');
+    }
+    return { ...args, [key]: ids[0] };
+  }
+
+  private async liveStudioIds(conn: McpConnection, force = false): Promise<string[]> {
+    const cached = this.studioCache.get(conn.config.id);
+    if (!force && cached && Date.now() - cached.at < 10_000) return cached.ids;
+    try {
+      const result = await this.request(conn, 'tools/call', { name: 'list_roblox_studios', arguments: {} });
+      const text = (result?.content ?? []).filter((i: any) => i.type === 'text').map((i: any) => i.text).join('\n');
+      const ids = extractStudioIds(text);
+      this.studioCache.set(conn.config.id, { ids, at: Date.now() });
+      return ids;
+    } catch {
+      return cached?.ids ?? [];
+    }
+  }
+
   async callTool(serverId: string, toolName: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }> {
     const conn = this.conns.get(serverId);
     if (!conn || conn.status !== 'ready') throw new Error('MCP server is not connected');
-    const result = await this.request(conn, 'tools/call', { name: toolName, arguments: args });
+    const finalArgs = await this.withStudioId(conn, toolName, args);
+    const result = await this.request(conn, 'tools/call', { name: toolName, arguments: finalArgs });
     const parts: string[] = [];
     for (const item of result?.content ?? []) {
       if (item.type === 'text') parts.push(item.text);
@@ -262,6 +327,7 @@ export class McpService {
   }
 
   async disconnect(id: string) {
+    this.studioCache.delete(id);
     const conn = this.conns.get(id);
     if (!conn) return;
     for (const [, p] of conn.pending) { clearTimeout(p.timer); p.reject(new Error('Disconnected')); }

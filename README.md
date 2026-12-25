@@ -133,6 +133,15 @@ SUPER raises the step ceiling, reasoning budget and retry tolerance. It is slowe
 
 ---
 
+## What's new in 1.2.1
+
+- **Roblox Studio tools actually act on your place.** Studio addresses a specific instance through a `studio_id`, and every tool fails without the right one, which made the agent look busy while nothing changed. AGwargon now resolves the live Studio instance before each call and fills in a missing or stale `studio_id`, so the first call lands instead of the fifth.
+- **Clearer answer when Studio is not reachable.** If no Studio instance answers, the tool now says to open a place with the MCP server enabled instead of passing along a raw "unknown studio_id" error.
+- **The Studio launcher is bypassed when it is broken.** Roblox's generated `mcp.bat` goes stale after Studio updates and fails outright when the Windows user name contains a space. AGwargon now launches `StudioMCP.exe` from the newest installed Studio version and only falls back to the batch file.
+- **Tool steps no longer overwrite each other.** Repeated calls to the same tool used to share a label and fight over one status, so the step list looked like it kept changing. Each step is now tied to its call.
+
+---
+
 ## What's new in 1.2.0
 
 - **Roblox Studio and Figma connect in one click.** Settings → MCP now opens with a Design & game studios section holding ready-made servers for Roblox Studio, the Roblox Studio bridge, the Figma desktop server, the Figma remote server and the Figma API. Each card explains what to switch on inside the host app and links to the vendor's setup page, so the only work left is pressing Add & connect.
