@@ -144,12 +144,42 @@
 .mcp-logo img { width: 14px; height: 14px; object-fit: contain; }
 .mcp-name { font-size: 12.5px; color: var(--text); display: flex; align-items: center; gap: 7px; }
 .mcp-meta { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-4); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px; }
-.mcp-status-dot { width: 6px; height: 6px; border-radius: 99px; flex: none; }
-.mcp-status-dot.ok { background: var(--sage); box-shadow: 0 0 7px rgba(82,179,125,0.6); }
+.mcp-status-dot { width: 6px; height: 6px; border-radius: 99px; flex: none; background: var(--text-4); }
+.mcp-status-dot.ok,
+.mcp-status-dot.on { background: var(--sage); box-shadow: 0 0 7px rgba(82,179,125,0.6); }
 .mcp-status-dot.off { background: var(--text-4); }
 .mcp-status-dot.err { background: var(--crimson); box-shadow: 0 0 7px rgba(199,79,89,0.5); }
-.mcp-status-dot.pending { background: var(--amber); animation: breathe 1.2s ease-in-out infinite; }
+.mcp-status-dot.pending,
+.mcp-status-dot.busy { background: var(--amber); animation: breathe 1.2s ease-in-out infinite; }
 .mcp-tools-preview { padding: 0 12px 10px; display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* --- Featured MCP presets (Roblox Studio, Figma) --- */
+.mcp-featured { display: grid; grid-template-columns: repeat(auto-fit, minmax(268px, 1fr)); gap: 10px; }
+.mcp-feature-card {
+  display: flex; flex-direction: column; gap: 9px; min-width: 0;
+  padding: 12px; border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.024), rgba(255, 255, 255, 0.008));
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.mcp-feature-card:hover { border-color: var(--hairline-strong); }
+.mcp-feature-head { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+.mcp-feature-icon {
+  width: 26px; height: 26px; flex: none; border-radius: 8px; display: grid; place-items: center;
+  border: 1px solid var(--hairline); background: var(--well); color: var(--text-3);
+}
+.mcp-feature-icon.on { color: var(--sage); border-color: rgba(82, 179, 125, 0.32); background: rgba(82, 179, 125, 0.07); }
+.mcp-feature-icon.err { color: var(--crimson-lt); border-color: rgba(199, 79, 89, 0.32); background: rgba(199, 79, 89, 0.07); }
+.mcp-feature-title { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text); font-weight: 600; }
+.mcp-feature-sub { font-size: 11px; line-height: 1.55; color: var(--text-3); margin-top: 2px; }
+.mcp-feature-setup {
+  display: flex; gap: 7px; align-items: flex-start;
+  padding: 8px 9px; border-radius: var(--radius-sm);
+  border: 1px solid rgba(214, 222, 236, 0.06); background: rgba(255, 255, 255, 0.016);
+  color: var(--text-3); font-size: 10.5px; line-height: 1.55;
+}
+.mcp-feature-setup svg { flex: none; margin-top: 2px; color: var(--text-4); }
+.mcp-feature-actions { display: flex; align-items: center; gap: 6px; margin-top: auto; }
+.mcp-feature-card .mcp-error { margin-top: 0; font-size: 10.5px; }
 
 /* --- Empty states --- */
 .empty-box {
@@ -233,3 +263,28 @@
 .tool-tile-desc { font-size: 10.5px; color: var(--text-4); margin-top: 2px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tool-tile .danger-dot { width: 4px; height: 4px; border-radius: 99px; background: var(--crimson); flex: none; }
 .tool-tile .sage-dot { width: 4px; height: 4px; border-radius: 99px; background: var(--sage); flex: none; }
+
+/* --- Appearance: code size, density and motion ---------------------------- */
+/* These read the attributes App.tsx writes onto <html> from Settings, so the
+   controls finally change something. */
+:root { --code-size: 11.8px; }
+
+.md code,
+.md pre code { font-size: var(--code-size); }
+
+[data-density="compact"] { --topbar-h: 44px; --sidebar-w: 246px; }
+[data-density="compact"] .thread { padding: 18px 22px 6px; }
+[data-density="compact"] .msg { padding: 11px 0; gap: 11px; }
+[data-density="compact"] .settings-section-body { padding: 12px; gap: 10px; }
+[data-density="compact"] .mcp-head,
+[data-density="compact"] .provider-row,
+[data-density="compact"] .tool-head { padding: 6px 10px; }
+[data-density="compact"] .composer-dock { padding: 0 22px 12px; }
+
+[data-motion="reduced"] *,
+[data-motion="reduced"] *::before,
+[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}

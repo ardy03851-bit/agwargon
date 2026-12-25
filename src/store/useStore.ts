@@ -347,7 +347,7 @@ export const useStore = create<State>((set, get) => {
         patchChat((chat) => ({
           ...chat,
           messages: [...chat.messages, {
-            id: uid('msg'), role: 'user', content: critique, createdAt: Date.now(),
+            id: uid('msg'), role: 'user', hidden: true, content: critique, createdAt: Date.now(),
           }],
         }));
         const next = uid('msg');

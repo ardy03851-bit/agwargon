@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MCP_PRESETS, PROVIDER_PRESETS, SEARCH_PRESETS, THOUGHT_LEVELS, QUICK_SUGGESTIONS, DEFAULT_SYSTEM_PROMPT, SUPER_MODE } from '../shared/presets';
+import { FEATURED_MCP_KEYS, MCP_PRESETS, PROVIDER_PRESETS, SEARCH_PRESETS, THOUGHT_LEVELS, QUICK_SUGGESTIONS, DEFAULT_SYSTEM_PROMPT, SUPER_MODE, mcpPresetsFor } from '../shared/presets';
 
 describe('provider presets', () => {
   it('has unique ids and required fields', () => {
@@ -79,5 +79,46 @@ describe('suggestions and prompt', () => {
 
   it('default system prompt names the agent', () => {
     expect(DEFAULT_SYSTEM_PROMPT).toContain('AGwargon');
+  });
+});
+
+describe('MCP studio presets', () => {
+  it('ships first-class Roblox Studio and Figma presets', () => {
+    const keys = MCP_PRESETS.map((p) => p.key);
+    expect(keys).toContain('roblox-studio');
+    expect(keys).toContain('figma-desktop');
+    expect(keys).toContain('figma-remote');
+    for (const key of FEATURED_MCP_KEYS) {
+      expect(MCP_PRESETS.some((p) => p.key === key)).toBe(true);
+    }
+  });
+
+  it('featured presets have setup guidance and docs links', () => {
+    for (const preset of MCP_PRESETS.filter((p) => FEATURED_MCP_KEYS.includes(p.key))) {
+      expect(preset.description.length).toBeGreaterThan(10);
+      expect(preset.setup, `${preset.key} needs setup steps`).toBeTruthy();
+      expect(preset.docs, `${preset.key} needs a docs link`).toMatch(/^https:\/\//);
+      expect(preset.name.length).toBeGreaterThan(1);
+      expect(['stdio', 'http']).toContain(preset.transport);
+    }
+  });
+
+  it('filters platform-specific presets', () => {
+    const win = mcpPresetsFor('win32').map((p) => p.key);
+    const mac = mcpPresetsFor('darwin').map((p) => p.key);
+    const linux = mcpPresetsFor('linux').map((p) => p.key);
+    expect(win).toContain('roblox-studio');
+    expect(win).not.toContain('roblox-studio-mac');
+    expect(mac).toContain('roblox-studio-mac');
+    expect(mac).not.toContain('roblox-studio');
+    // Cross-platform presets survive every filter.
+    expect(linux).toContain('figma-desktop');
+    expect(linux).toContain('roblox-studio-bridge');
+    expect(linux).not.toContain('roblox-studio');
+  });
+
+  it('keeps preset keys unique', () => {
+    const keys = MCP_PRESETS.map((p) => p.key);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });

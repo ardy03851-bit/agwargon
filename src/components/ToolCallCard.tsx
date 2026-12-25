@@ -1,11 +1,17 @@
 import { useMemo, useState } from 'react';
 import type { ToolCallRecord } from '../../shared/types';
 import { copyText, cx } from '../lib/api';
-import { Icon } from '../lib/icons';
+import { Icon, type IconName } from '../lib/icons';
 
 export function ToolCallCard({ call }: { call: ToolCallRecord }) {
   const [open, setOpen] = useState(false);
   const status = call.status;
+  const label = status === 'running' ? 'running'
+    : status === 'error' ? 'failed'
+      : status === 'denied' ? 'denied'
+        : status === 'pending' ? 'queued'
+          : 'done';
+  const icon: IconName = status === 'error' ? 'alert' : status === 'denied' ? 'shield' : status === 'running' ? 'loader' : status === 'pending' ? 'clock' : 'wrench';
   const summary = useMemo(() => {
     const entries = Object.entries(call.args || {});
     if (!entries.length) return '';
@@ -18,16 +24,14 @@ export function ToolCallCard({ call }: { call: ToolCallRecord }) {
   }, [call.args]);
 
   return (
-    <div className={cx('tool-card', status === 'error' && 'is-error')}>
-      <button className="tool-head" onClick={() => setOpen((v) => !v)}>
+    <div className={cx('tool-card', status, open && 'open')}>
+      <button className="tool-head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         <span className="tool-icon">
-          <Icon name={status === 'error' ? 'alert' : status === 'running' ? 'loader' : 'wrench'} size={11} />
+          <Icon name={icon} size={11} />
         </span>
         <span className="tool-name">{call.name}</span>
         {status === 'running' && <span className="tool-spinner" />}
-        <span className="tool-status">
-          {status === 'running' ? 'running' : status === 'error' ? 'failed' : 'done'}
-        </span>
+        <span className="tool-status">{label}</span>
         {call.durationMs != null && <span className="tool-dur">{(call.durationMs / 1000).toFixed(1)}s</span>}
         <Icon name="chevron" size={11} className={cx('tool-chev', open && 'open')} />
       </button>

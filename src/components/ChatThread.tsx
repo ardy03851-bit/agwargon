@@ -18,8 +18,11 @@ export function ChatThread() {
     const scroller = scrollRef.current?.closest('.view-scroll') as HTMLElement | null;
     if (!scroller) return;
     const near = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 460;
-    if (near) scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
-  }, [chat?.messages.length, last?.content, chat]);
+    if (!near) return;
+    // Animating on every streamed token queues dozens of scroll animations and
+    // stutters; follow instantly while text arrives, glide when it settles.
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: streaming.active ? 'auto' : 'smooth' });
+  }, [chat?.messages.length, last?.content, streaming.active]);
 
   if (!chat) return null;
   const tokens = chat.messages.reduce((sum, m) => sum + (m.usage?.totalTokens ?? 0), 0);

@@ -99,9 +99,12 @@ function syncMcpTools(serverId: string, tools: { name: string }[]) {
 
 function mcpSchemas(): LlmToolSchema[] {
   const out: LlmToolSchema[] = [];
+  const configs = settingsService().raw().mcpServers;
   for (const conn of mcpService().listConnections()) {
     if (conn.status !== 'ready') continue;
-    const serverName = settingsService().raw().mcpServers.find((s) => s.id === conn.id)?.name || conn.id;
+    const config = configs.find((s) => s.id === conn.id);
+    if (config && config.enabled === false) continue;
+    const serverName = config?.name || conn.id;
     const detailed = mcpService().get(conn.id)?.tools ?? [];
     for (const tool of detailed) {
       out.push({
@@ -278,6 +281,15 @@ function registerIpc() {
   ipcMain.handle('settings:get', () => settingsService().get());
   ipcMain.handle('settings:update', (_e, patch: Partial<AppSettings>) => {
     const next = settingsService().update(patch);
+    // A server switched off must stop exposing tools straight away, otherwise
+    // its tools stay callable until the next restart.
+    if (Array.isArray(patch.mcpServers)) {
+      for (const server of patch.mcpServers) {
+        if (server && server.enabled === false) {
+          void mcpService().disconnect(server.id).then(() => syncMcpTools(server.id, [])).catch(() => null);
+        }
+      }
+    }
     return next;
   });
   ipcMain.handle('settings:setProviderKey', (_e, { id, key }: { id: string; key: string }) => settingsService().setProviderKey(id, key));
@@ -367,6 +379,19 @@ function registerIpc() {
     const mcpEntry = mcpToolIndex.get(request.name);
     if (mcpEntry) {
       const entry = mcpEntry;
+      // MCP tools can write to real files, projects and game places, so strict
+      // approval mode has to cover them too.
+      if (settings.tools.approvalMode === 'strict') {
+        const approved = await askApproval({
+          id: request.callId || `appr_${Date.now()}`,
+          name: request.name,
+          args: request.args || {},
+          risk: 'write',
+        });
+        if (!approved) {
+          return { ok: false, name: request.name, error: 'Denied by the user.', denied: true, durationMs: Date.now() - started, risk: 'write' as any };
+        }
+      }
       try {
         const result = await mcpService().callTool(entry.serverId, entry.tool, request.args || {});
         return { ok: !result.isError, name: request.name, result: result.text, error: result.isError ? result.text : undefined, durationMs: Date.now() - started };
@@ -462,7 +487,7 @@ function registerIpc() {
 
 /* --------------------------------- startup -------------------------------- */
 
-app.disableHardwareAcceleration;
+// Hardware acceleration stays on: the composer's WebGL stroke effect needs it.
 nativeTheme.themeSource = 'dark';
 
 const gotLock = app.requestSingleInstanceLock();

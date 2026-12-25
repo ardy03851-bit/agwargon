@@ -220,7 +220,9 @@
 }
 .tool-card:hover { border-color: var(--hairline-strong); background: rgba(255, 255, 255, 0.024); }
 .tool-card.running { border-color: rgba(82, 179, 125, 0.22); }
-.tool-card.error { border-color: rgba(199, 79, 89, 0.26); }
+.tool-card.error { border-color: rgba(199, 79, 89, 0.26); background: rgba(199, 79, 89, 0.03); }
+.tool-card.denied { border-color: rgba(215, 167, 91, 0.24); background: rgba(215, 167, 91, 0.03); }
+.tool-card.pending { border-color: var(--hairline-soft); opacity: 0.85; }
 .tool-head {
   display: flex; align-items: center; gap: 9px; padding: 7px 10px;
   width: 100%; background: transparent; border: 0; text-align: left; color: var(--text-2);
@@ -234,9 +236,13 @@
 .tool-icon svg { width: 11px; height: 11px; }
 .tool-card.running .tool-icon { color: var(--sage); background: rgba(82, 179, 125, 0.1); border-color: rgba(82, 179, 125, 0.24); }
 .tool-card.error .tool-icon { color: var(--crimson); background: rgba(199, 79, 89, 0.1); border-color: rgba(199, 79, 89, 0.24); }
+.tool-card.denied .tool-icon { color: var(--amber); background: rgba(215, 167, 91, 0.1); border-color: rgba(215, 167, 91, 0.24); }
 .tool-name { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-2); letter-spacing: 0.01em; }
 .tool-arg-summary { font-family: var(--font-mono); font-size: 10px; color: var(--text-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .tool-status { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+.tool-card.running .tool-status { color: var(--sage); }
+.tool-card.error .tool-status { color: var(--crimson-lt); }
+.tool-card.denied .tool-status { color: var(--amber); }
 .tool-dur { font-family: var(--font-mono); font-size: 9px; color: var(--text-4); }
 .tool-spinner { width: 9px; height: 9px; border-radius: 99px; border: 1.2px solid rgba(82, 179, 125, 0.25); border-top-color: var(--sage); animation: spin 0.75s linear infinite; }
 .tool-chev { width: 10px; height: 10px; color: var(--text-4); transition: transform 0.2s var(--ease-out); }

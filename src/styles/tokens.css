@@ -56,6 +56,20 @@
   --topbar-h: 52px;
 }
 
+/* Short aliases. Older component styles reach for these names, and an
+   undefined custom property makes the whole shorthand invalid — borders
+   silently disappear — so they must exist. */
+:root {
+  --border: var(--hairline);
+  --border-strong: var(--hairline-strong);
+  --r-sm: var(--radius-sm);
+  --r-md: var(--radius-md);
+  --r-lg: var(--radius-lg);
+  --crimson-hi: var(--crimson-lt);
+  --sage-hi: var(--sage-lt);
+  --amber-hi: #e8c48b;
+}
+
 /* Semantic thought levels — custom colour per level, also mirrored to the
    prompt bar selector dot via data attributes. */
 :root {

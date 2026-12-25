@@ -11,7 +11,7 @@ AGwargon is an Electron app that puts a full autonomous agent loop on your own m
 - **Any provider, any model.** 20 preset providers (OpenAI, Anthropic, Google, OpenRouter, Groq, Mistral, DeepSeek, xAI, Cerebras, Together, Fireworks, Perplexity, Ollama, LM Studio, llama.cpp, vLLM and more) plus a custom provider wizard for any OpenAI-compatible, Anthropic, or Google-shaped endpoint — including proxy base URLs, custom headers and extra body fields.
 - **Model discovery.** Fetch the model list from a provider with one click, or paste model ids by hand. Context windows, tool support and reasoning styles are detected where possible.
 - **Logos that actually resolve.** Providers, individual models and MCP servers all get an icon. The resolver understands model families (GPT, Claude, Gemini, DeepSeek, Llama, Qwen and more), maps router providers such as Literouter, chains Simple Icons, unavatar, Google, DuckDuckGo and Clearbit, then falls back to a deterministic graphite monogram. Icons are cached on disk and can be refreshed per provider.
-- **MCP, first class.** Paste a URL, a shell command or a full MCP JSON config and AGwargon sets it up. Import `mcpServers` files, add HTTP auth headers, test with save-and-connect, see live status and browse discovered tools. Twelve one-click presets (filesystem, memory, GitHub, Playwright, Postgres, Slack, Notion and more) add and connect in one click.
+- **MCP, first class.** Paste a URL, a shell command or a full MCP JSON config and AGwargon sets it up. Import `mcpServers` files, add HTTP auth headers, test with save-and-connect, see live status and browse discovered tools. One-click presets (Roblox Studio, Figma, filesystem, memory, GitHub, Playwright, Postgres, Slack, Notion and more) add and connect without editing JSON.
 - **187 tools.** Files, shell, code, archives, documents, data, media, browser automation, web search, virtual desktops and the agent's own planning tools. Every tool is available to every model through a single schema layer.
 - **Search providers.** Red AI Search EU ships as a preset, alongside Brave, Tavily, Serper, Exa, DuckDuckGo, SearXNG, Google CSE and Perplexity. Models that search on their own can skip it.
 - **SUPER ULTRA AI THING.** A multi-pass overdrive mode: plan, execute, critique, verify, repair — with more steps, more effort and a relentless self-checking loop.
@@ -25,7 +25,7 @@ AGwargon is an Electron app that puts a full autonomous agent loop on your own m
 
 ## Install (Windows)
 
-1. Download `AGwargon-Setup-1.1.4.exe` from the [latest release](../../releases/latest).
+1. Download the newest `AGwargon-Setup-*.exe` from the [latest release](../../releases/latest).
 2. Run it. The installer is per-user friendly and lets you choose the install directory.
 3. Launch **AGwargon**, open **Settings → Providers**, pick a preset, paste your API key and press **Apply**.
 
@@ -83,6 +83,22 @@ Keys live in an encrypted vault under the app's user data directory. Provider en
 
 Servers can auto-start with the app. Tool names are namespaced per server, and MCP tools appear to the model alongside built-in tools. Live status and discovered tool lists are shown per server. The agent can also list, add, connect and disconnect servers itself with the MCP control tools, then call the exposed tools in the same turn.
 
+### Roblox Studio
+
+Roblox Studio can expose its own MCP server, which gives the agent the studio tree, script editing and play-test control.
+
+1. In Studio, open **Assistant → ⋯ → Manage MCP Servers** and enable **Studio as MCP server**.
+2. In AGwargon, open **Settings → MCP → Design & game studios** and press **Add & connect** on **Roblox Studio**.
+
+On Windows the server is launched through `cmd.exe /c %LOCALAPPDATA%\Roblox\mcp.bat`; on macOS it is the Studio app binary. If Studio is not installed, the cross-platform **Roblox Studio Bridge** preset (`npx -y @chrrxs/robloxstudio-mcp`) works with the matching Studio plugin, and needs **Allow HTTP Requests** enabled in the experience. See the [Roblox MCP documentation](https://create.roblox.com/docs/studio/mcp).
+
+### Figma
+
+1. In the Figma desktop app, switch to Dev Mode with **Shift + D**, then open the right sidebar and enable **Enable desktop MCP server**.
+2. In AGwargon, add **Figma (desktop)** from **Design & game studios**. It connects to `http://127.0.0.1:3845/mcp` with no token.
+
+Two alternatives are included: **Figma (remote)** for the hosted `https://mcp.figma.com/mcp` endpoint, which authorises through your browser, and **Figma (API token)** for `figma-developer-mcp`, which asks for a personal access token and works without the desktop app. See the [Figma MCP documentation](https://developers.figma.com/docs/figma-mcp-server/).
+
 ---
 
 ## Tools
@@ -114,6 +130,19 @@ Toggle **SUPER** in the composer. The agent runs a multi-pass loop instead of a 
 5. **Repair** — fix what failed and repeat until it holds.
 
 SUPER raises the step ceiling, reasoning budget and retry tolerance. It is slower on purpose and visibly shows each pass.
+
+---
+
+## What's new in 1.2.0
+
+- **Roblox Studio and Figma connect in one click.** Settings → MCP now opens with a Design & game studios section holding ready-made servers for Roblox Studio, the Roblox Studio bridge, the Figma desktop server, the Figma remote server and the Figma API. Each card explains what to switch on inside the host app and links to the vendor's setup page, so the only work left is pressing Add & connect.
+- **Presets respect your platform.** Windows-only and macOS-only servers are filtered out of the list instead of failing after you add them, and every preset now carries setup guidance.
+- **Connect all.** A single button dials every enabled server that is not already connected, instead of clicking through them one at a time.
+- **Disabled MCP servers no longer hand tools to the model.** Turning a server off disconnects it immediately and removes its tool schemas, where before its tools stayed callable until restart. Hosted tools also honour strict approval mode now.
+- **The Appearance settings actually work.** Density, motion and code font size were exposed but ignored; they now apply live to the interface, including a compact layout and a reduced-motion mode.
+- **Saving settings can no longer wipe a group.** Partial updates to tools, appearance or data now merge with what is stored, and a damaged settings file is repaired at boot instead of crashing the app.
+- **Less scroll stutter while streaming.** The chat follows a streaming answer instantly instead of queueing a smooth animation on every token, and the duplicate scroll controller in each message is gone.
+- **Smaller fixes.** Tool cards show their real state (running, done, failed, denied) with matching colours and labels, the workspace folder picker refreshes after you choose a folder, MCP imports understand `streamable-http` configs, the SUPER critique pass is no longer shown as a user message, missing design tokens are defined, and a dead hardware-acceleration statement was removed.
 
 ---
 

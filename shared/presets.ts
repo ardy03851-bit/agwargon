@@ -261,9 +261,81 @@ export interface McpPreset extends Partial<McpServerConfig> {
   name: string;
   description: string;
   logo?: string;
+  /** Restrict a preset to certain operating systems, e.g. the Windows-only Studio launcher. */
+  platforms?: string[];
+  /** What the user must switch on inside the host app before connecting. */
+  setup?: string;
+  /** Vendor documentation for the server. */
+  docs?: string;
 }
 
 export const MCP_PRESETS: McpPreset[] = [
+  {
+    key: 'roblox-studio',
+    name: 'Roblox Studio',
+    transport: 'stdio',
+    command: 'cmd.exe',
+    args: ['/c', '%LOCALAPPDATA%\\Roblox\\mcp.bat'],
+    platforms: ['win32'],
+    description: 'Official Studio MCP server: read and edit scripts, insert models, inspect the place.',
+    setup: 'In Roblox Studio open Assistant → ⋯ → Manage MCP Servers and turn on “Enable Studio as MCP server”.',
+    docs: 'https://create.roblox.com/docs/studio/mcp',
+    logo: 'slug:roblox',
+  },
+  {
+    key: 'roblox-studio-mac',
+    name: 'Roblox Studio',
+    transport: 'stdio',
+    command: '/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP',
+    platforms: ['darwin'],
+    description: 'Official Studio MCP server: read and edit scripts, insert models, inspect the place.',
+    setup: 'In Roblox Studio open Assistant → ⋯ → Manage MCP Servers and turn on “Enable Studio as MCP server”.',
+    docs: 'https://create.roblox.com/docs/studio/mcp',
+    logo: 'slug:roblox',
+  },
+  {
+    key: 'roblox-studio-bridge',
+    name: 'Roblox Studio Bridge',
+    transport: 'stdio',
+    command: 'npx',
+    args: ['-y', '@chrrxs/robloxstudio-mcp@latest', '--auto-install-plugin'],
+    description: 'Community bridge with playtest control, screenshots and runtime debugging.',
+    setup: 'Enable “Allow HTTP Requests” in the experience settings. The Studio plugin installs itself on first run — restart Studio afterwards.',
+    docs: 'https://github.com/Chrrxs/robloxstudio-mcp',
+    logo: 'slug:roblox',
+  },
+  {
+    key: 'figma-desktop',
+    name: 'Figma (desktop)',
+    transport: 'http',
+    url: 'http://127.0.0.1:3845/mcp',
+    description: 'Read the frame selected in Figma and turn it into working code.',
+    setup: 'In the Figma desktop app open a design file, press Shift+D for Dev Mode, then enable “desktop MCP server” in the right sidebar.',
+    docs: 'https://developers.figma.com/docs/figma-mcp-server/local-server-installation/',
+    logo: 'slug:figma',
+  },
+  {
+    key: 'figma-remote',
+    name: 'Figma (remote)',
+    transport: 'http',
+    url: 'https://mcp.figma.com/mcp',
+    description: 'Figma-hosted server. Authorises through OAuth in a browser.',
+    setup: 'Figma’s hosted endpoint signs in with OAuth, which AGwargon does not drive for you. If it answers 401, use Figma (desktop) or Figma (API token).',
+    docs: 'https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/',
+    logo: 'slug:figma',
+  },
+  {
+    key: 'figma-api',
+    name: 'Figma (API token)',
+    transport: 'stdio',
+    command: 'npx',
+    args: ['-y', 'figma-developer-mcp', '--stdio'],
+    env: { FIGMA_API_KEY: '' },
+    description: 'Framelink Figma server driven by a personal access token, no desktop app needed.',
+    setup: 'After adding, open the server and paste your Figma personal access token as FIGMA_API_KEY.',
+    docs: 'https://www.npmjs.com/package/figma-developer-mcp',
+    logo: 'slug:figma',
+  },
   { key: 'filesystem', name: 'Filesystem', transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '.'], description: 'Read and write files inside a chosen directory.', logo: 'slug:files' },
   { key: 'memory', name: 'Memory', transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory'], description: 'Persistent knowledge graph memory for the model.', logo: 'slug:brain' },
   { key: 'sequential-thinking', name: 'Sequential Thinking', transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-sequential-thinking'], description: 'Structured step-by-step reasoning tools.', logo: 'slug:think' },
@@ -277,3 +349,16 @@ export const MCP_PRESETS: McpPreset[] = [
   { key: 'notion', name: 'Notion', transport: 'stdio', command: 'npx', args: ['-y', '@notionhq/notion-mcp-server'], description: 'Search and edit Notion pages.', logo: 'slug:notion' },
   { key: 'time', name: 'Time', transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-time'], description: 'Timezone-aware time and conversions.', logo: 'slug:clock' },
 ];
+
+/**
+ * Presets that can actually run on this operating system. A preset without a
+ * platform list works everywhere; a preset with one only appears where its
+ * launcher exists, so nobody is offered a macOS binary on Windows.
+ */
+export function mcpPresetsFor(platform: string): McpPreset[] {
+  return MCP_PRESETS.filter((preset) => !preset.platforms || preset.platforms.includes(platform));
+}
+
+/** Presets whose host app is installed locally would be ideal, but we cannot
+ * probe every app, so the featured list is simply the ones most people want. */
+export const FEATURED_MCP_KEYS = ['roblox-studio', 'roblox-studio-mac', 'roblox-studio-bridge', 'figma-desktop', 'figma-api', 'figma-remote'];

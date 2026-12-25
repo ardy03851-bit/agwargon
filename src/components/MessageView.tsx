@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import type { ChatMessage } from '../../shared/types';
 import { clockTime, cx } from '../lib/api';
 import { renderMarkdown } from '../lib/markdown';
@@ -30,14 +30,6 @@ export function MessageView({ message, isLast }: { message: ChatMessage; isLast:
             ? { tone: 'done', label: 'Done' }
             : null;
   const completed = !isUser && !live && !message.error && !message.stopped && calls.length > 0;
-
-  useEffect(() => {
-    if (live && bodyRef.current) {
-      const el = bodyRef.current;
-      const nearBottom = el.getBoundingClientRect().bottom < window.innerHeight + 240;
-      if (nearBottom) el.scrollIntoView({ block: 'end', behavior: 'smooth' });
-    }
-  }, [message.content, live]);
 
   const html = isUser ? null : renderMarkdown(message.content || '');
 

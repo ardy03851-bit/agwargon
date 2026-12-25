@@ -33,6 +33,16 @@ export default function App() {
     setActivity(settings.appearance.showActivity);
   }, [settings?.appearance.showActivity]);
 
+  /* Appearance settings are only real if they reach the document. Density,
+     motion and code size live on <html> so plain CSS can respond to them. */
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!settings) return;
+    root.dataset.density = settings.appearance.density;
+    root.dataset.motion = settings.appearance.motion;
+    root.style.setProperty('--code-size', `${settings.appearance.codeFontSize}px`);
+  }, [settings?.appearance.density, settings?.appearance.motion, settings?.appearance.codeFontSize, settings]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;

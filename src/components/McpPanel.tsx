@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { McpServerConfig } from '../../shared/types';
-import { MCP_PRESETS } from '../../shared/presets';
+import { FEATURED_MCP_KEYS, mcpPresetsFor, type McpPreset } from '../../shared/presets';
 import { api, cx, uid } from '../lib/api';
 import { Icon } from '../lib/icons';
 import { useStore } from '../store/useStore';
@@ -33,7 +33,10 @@ function serverFromJson(raw: any, nameHint?: string): McpServerConfig {
   if (!raw || typeof raw !== 'object') throw new Error('Each server must be an object');
   const name = String(raw.name || nameHint || 'MCP server');
   const url = raw.url ? String(raw.url) : undefined;
-  const transport = raw.transport === 'http' || raw.type === 'http' || raw.type === 'sse' || (url && !raw.command) ? 'http' : 'stdio';
+  const w = (v: unknown) => String(v ?? '').toLowerCase();
+  const kind = w(raw.transport) || w(raw.type);
+  const httpKinds = ['http', 'sse', 'streamable-http', 'streamablehttp', 'streamable_http'];
+  const transport = httpKinds.includes(kind) || (url && !raw.command) ? 'http' : 'stdio';
   if (transport === 'http' && !url) throw new Error(`"${name}" needs a url`);
   if (transport === 'stdio' && !raw.command) throw new Error(`"${name}" needs a command`);
   return {
@@ -127,6 +130,51 @@ export function McpPanel() {
     }
   }
 
+  /** Presets are one click: create the config, persist it, then connect. */
+  async function addPreset(preset: McpPreset) {
+    const existing = servers.find((s) => s.name === preset.name);
+    if (existing) {
+      pushToast({ variant: 'info', title: 'Already added', message: `Connecting ${preset.name}.` });
+      void connectServer(existing);
+      return;
+    }
+    const srv: McpServerConfig = {
+      id: uid('mcp'),
+      name: preset.name,
+      transport: (preset.transport as McpServerConfig['transport']) || 'stdio',
+      command: preset.command,
+      args: preset.args,
+      env: preset.env,
+      url: preset.url,
+      headers: preset.headers,
+      enabled: true,
+      autoStart: preset.autoStart ?? false,
+      description: preset.description,
+      logo: preset.logo,
+      createdAt: Date.now(),
+    };
+    await saveServers([...servers, srv]);
+    pushToast({
+      variant: 'success',
+      title: `${preset.name} added`,
+      message: preset.setup ? preset.setup : 'Connecting…',
+    });
+    void connectServer(srv);
+  }
+
+  async function connectAll() {
+    const idle = servers.filter((s) => s.enabled !== false && (live[s.id]?.status || 'idle') !== 'ready');
+    if (!idle.length) {
+      pushToast({ variant: 'info', title: 'Nothing to connect', message: 'Every enabled server is already connected.' });
+      return;
+    }
+    for (const srv of idle) await connectServer(srv);
+  }
+
+  const platformPresets = mcpPresetsFor(api.platform);
+  const featured = platformPresets.filter((preset) => FEATURED_MCP_KEYS.includes(preset.key));
+  const library = platformPresets.filter((preset) => !FEATURED_MCP_KEYS.includes(preset.key));
+
   function quickSetup() {
     const input = quick.trim();
     if (!input) return;
@@ -164,7 +212,10 @@ export function McpPanel() {
             <div className="settings-section-title">MCP servers</div>
             <div className="settings-section-sub">Model Context Protocol over stdio or streamable HTTP. Tools appear to every model automatically.</div>
           </div>
-          <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={13} /> Add server</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {servers.length > 0 && <button className="btn btn-ghost" onClick={() => void connectAll()}><Icon name="refresh" size={13} /> Connect all</button>}
+            <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={13} /> Add server</button>
+          </div>
         </div>
         <div className="settings-section-body">
           <div className="mcp-quick">
@@ -238,40 +289,69 @@ export function McpPanel() {
       <div className="settings-section">
         <div className="settings-section-head">
           <div>
-            <div className="settings-section-title">Quick presets</div>
+            <div className="settings-section-title">Design &amp; game studios</div>
+            <div className="settings-section-sub">Roblox Studio and Figma, wired up in one click. Each card lists what to switch on first.</div>
+          </div>
+        </div>
+        <div className="settings-section-body">
+          <div className="mcp-featured">
+            {featured.map((preset) => {
+              const added = servers.find((s) => s.name === preset.name);
+              const status = added ? live[added.id]?.status || 'idle' : 'idle';
+              return (
+                <div key={preset.key} className="mcp-feature-card">
+                  <div className="mcp-feature-head">
+                    <div className={cx('mcp-feature-icon', status === 'ready' && 'on', status === 'error' && 'err')}>
+                      <Icon name={preset.key.startsWith('figma') ? 'layers' : 'terminal'} size={13} />
+                    </div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="mcp-feature-title">
+                        {preset.name}
+                        {status === 'ready' && <span className="tag" style={{ color: 'var(--sage-lt)' }}>connected</span>}
+                      </div>
+                      <div className="mcp-feature-sub">{preset.description}</div>
+                    </div>
+                  </div>
+                  {preset.setup && (
+                    <div className="mcp-feature-setup">
+                      <Icon name="info" size={11} />
+                      <span>{preset.setup}</span>
+                    </div>
+                  )}
+                  {added && live[added.id]?.error && <div className="mcp-error">{live[added.id].error}</div>}
+                  <div className="mcp-feature-actions">
+                    {preset.docs && (
+                      <button className="btn btn-ghost btn-mini" onClick={() => void api.app.openExternal(preset.docs!)}>
+                        <Icon name="external" size={11} /> Setup guide
+                      </button>
+                    )}
+                    <div style={{ flex: 1 }} />
+                    <button
+                      className={cx('btn', status === 'ready' ? 'btn-ghost' : 'btn-primary', 'btn-mini')}
+                      disabled={status === 'connecting'}
+                      onClick={() => void addPreset(preset)}
+                    >
+                      {status === 'connecting' ? 'Connecting…' : status === 'ready' ? 'Reconnect' : added ? 'Connect' : 'Add & connect'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="settings-section">
+        <div className="settings-section-head">
+          <div>
+            <div className="settings-section-title">More presets</div>
             <div className="settings-section-sub">One click to add and connect a known server. You can edit commands afterwards.</div>
           </div>
         </div>
         <div className="settings-section-body">
           <div className="settings-grid-3">
-            {MCP_PRESETS.map((preset) => (
-              <button key={preset.key} className="tool-tile" style={{ textAlign: 'left' }} onClick={async () => {
-                const exists = servers.some((s) => s.name === preset.name);
-                if (exists) {
-                  const existing = servers.find((s) => s.name === preset.name)!;
-                  pushToast({ variant: 'info', title: 'Already added', message: `Connecting ${preset.name}.` });
-                  void connectServer(existing);
-                  return;
-                }
-                const srv: McpServerConfig = {
-                  id: uid('mcp'),
-                  name: preset.name,
-                  transport: (preset.transport as McpServerConfig['transport']) || 'stdio',
-                  command: preset.command,
-                  args: preset.args,
-                  env: preset.env,
-                  url: preset.url,
-                  headers: preset.headers,
-                  enabled: true,
-                  autoStart: preset.autoStart ?? false,
-                  description: preset.description,
-                  logo: preset.logo,
-                  createdAt: Date.now(),
-                };
-                await saveServers([...servers, srv]);
-                pushToast({ variant: 'success', title: 'Added', message: `${preset.name} · connecting…` });
-                void connectServer(srv);
-              }}>
+            {library.map((preset) => (
+              <button key={preset.key} className="tool-tile" style={{ textAlign: 'left' }} onClick={() => void addPreset(preset)}>
                 <div className="tool-tile-name">{preset.name}</div>
                 <div className="tool-tile-desc">{preset.description}</div>
               </button>

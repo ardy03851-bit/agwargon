@@ -69,6 +69,7 @@ export function Settings() {
 function GeneralPanel() {
   const settings = useStore((s) => s.settings);
   const update = useStore((s) => s.updateSettings);
+  const reloadSettings = useStore((s) => s.reloadSettings);
   const [draft, setDraft] = useState<AppSettings | null>(settings);
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -119,7 +120,12 @@ function GeneralPanel() {
               <div className="settings-row-desc">{draft.workspaceDir}</div>
             </div>
             <div className="settings-row-ctl">
-              <button className="btn btn-ghost" onClick={async () => { await api.settings.chooseWorkspace(); }}>Change…</button>
+              <button className="btn btn-ghost" onClick={async () => {
+                const next = await api.settings.chooseWorkspace();
+                if (!next) return;
+                await reloadSettings();
+                setDraft((prev) => (prev ? { ...prev, workspaceDir: next.workspaceDir } : next));
+              }}>Change…</button>
               <button className="btn btn-ghost" onClick={() => void api.app.openPath(draft.workspaceDir)}>Open</button>
             </div>
           </div>

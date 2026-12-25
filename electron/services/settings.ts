@@ -105,6 +105,24 @@ class SettingsService {
     const s = this.store.get();
     if (!s.version) s.version = CURRENT_SETTINGS_VERSION;
     let changed = false;
+    // A hand-edited or half-written settings file must never take the app down
+    // on boot: repair the shape first, then apply the real migrations.
+    if (!Array.isArray(s.providers)) { s.providers = []; changed = true; }
+    if (!Array.isArray(s.searchProviders)) { s.searchProviders = []; changed = true; }
+    if (!Array.isArray(s.mcpServers)) { s.mcpServers = []; changed = true; }
+    if (!Array.isArray(s.projects)) { s.projects = []; changed = true; }
+    const defaults = defaultSettings();
+    for (const key of ['tools', 'appearance', 'data'] as const) {
+      const current = (s as any)[key];
+      if (!current || typeof current !== 'object') {
+        (s as any)[key] = { ...(defaults as any)[key] };
+        changed = true;
+      } else {
+        const merged = { ...(defaults as any)[key], ...current };
+        if (Object.keys(merged).length !== Object.keys(current).length) changed = true;
+        (s as any)[key] = merged;
+      }
+    }
     if (typeof s.cooldownWait !== 'boolean') { s.cooldownWait = true; changed = true; }
     if (!Number.isFinite(s.cooldownMaxRetries) || s.cooldownMaxRetries < 0) { s.cooldownMaxRetries = 6; changed = true; }
     if (!Number.isFinite(s.defaultCooldownMs) || s.defaultCooldownMs < 0) { s.defaultCooldownMs = 7000; changed = true; }
@@ -165,7 +183,16 @@ class SettingsService {
   }
 
   update(patch: Partial<AppSettings>): AppSettings {
-    const next = { ...this.store.get(), ...patch, updatedAt: Date.now() };
+    const current = this.store.get();
+    const next: AppSettings = { ...current, ...patch, updatedAt: Date.now() };
+    // Nested groups merge instead of replacing. A caller that sends a partial
+    // `tools` or `appearance` object must not erase the sibling keys.
+    for (const key of ['tools', 'appearance', 'data'] as const) {
+      const incoming = (patch as any)[key];
+      if (incoming && typeof incoming === 'object' && !Array.isArray(incoming)) {
+        (next as any)[key] = { ...(current as any)[key], ...incoming };
+      }
+    }
     this.store.set(next);
     return this.hydrate(next);
   }
@@ -202,9 +229,6 @@ class SettingsService {
       createdAt: Date.now(),
     };
     s.providers.push(provider);
-    if (input.notes && input.notes.startsWith('key:')) {
-      // no-op safety
-    }
     this.store.set(s);
     return this.get();
   }
