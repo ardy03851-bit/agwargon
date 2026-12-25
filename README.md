@@ -25,7 +25,7 @@ AGwargon is an Electron app that puts a full autonomous agent loop on your own m
 
 ## Install (Windows)
 
-1. Download `AGwargon-Setup-1.1.2.exe` from the [latest release](../../releases/latest).
+1. Download `AGwargon-Setup-1.1.3.exe` from the [latest release](../../releases/latest).
 2. Run it. The installer is per-user friendly and lets you choose the install directory.
 3. Launch **AGwargon**, open **Settings → Providers**, pick a preset, paste your API key and press **Apply**.
 
@@ -113,6 +113,15 @@ Toggle **SUPER** in the composer. The agent runs a multi-pass loop instead of a 
 5. **Repair** — fix what failed and repeat until it holds.
 
 SUPER raises the step ceiling, reasoning budget and retry tolerance. It is slower on purpose and visibly shows each pass.
+
+---
+
+## What's new in 1.1.3
+
+- **Chat now reads in the order it happened.** Each assistant turn keeps a real sequence of text, tool calls and results, so an action can never jump to the top or appear after the answer it produced.
+- **Easy to tell where a turn stands.** A clear Working, Done, Failed or Stopped pill sits on the message, and finished tool runs end with a completion summary showing the action count and duration.
+- **Clean paragraphs between steps.** Text from separate agent steps is no longer glued together, fixing run-on sentences such as joined words and missing breaks.
+- **Updates install over a running app.** The setup now closes a running AGwargon before replacing files, so Windows no longer stops with "Error opening file for writing".
 
 ---
 

@@ -10,7 +10,7 @@ SetCompressorDictSize 64
 !include "LogicLib.nsh"
 
 !define APP_NAME "AGwargon"
-!define APP_VERSION "1.1.2"
+!define APP_VERSION "1.1.3"
 !define APP_PUBLISHER "Ardy"
 !define APP_EXE "AGwargon.exe"
 !define APP_REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\AGwargon"
@@ -56,6 +56,10 @@ VIAddVersionKey "LegalCopyright" "MIT Licensed"
 
 Section "AGwargon" SecMain
   SectionIn RO
+  DetailPrint "Closing any running copy of AGwargon..."
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "${APP_EXE}" /T /F'
+  Pop $0
+  Sleep 1200
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File /r "release/win-unpacked/*.*"

@@ -248,6 +248,12 @@ export interface AgentStep {
   status?: 'running' | 'done' | 'error';
 }
 
+/** Ordered presentation blocks for an assistant turn. Text and tool activity
+ * stay interleaved in the order the agent produced them. */
+export type MessageBlock =
+  | { id: string; kind: 'text'; text: string }
+  | { id: string; kind: 'tool'; callId: string };
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system' | 'tool';
@@ -258,6 +264,7 @@ export interface ChatMessage {
   modelId?: string;
   modelLabel?: string;
   toolCalls?: ToolCallRecord[];
+  blocks?: MessageBlock[];
   steps?: AgentStep[];
   usage?: Usage;
   error?: string;

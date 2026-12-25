@@ -3,6 +3,7 @@ import type {
   AppSettings, Chat, ChatMessage, LlmToolSchema, ThoughtLevelId, ToolCallRecord, ToolInfo, Usage,
 } from '../../shared/types';
 import { api, uid } from '../lib/api';
+import { appendTextBlock, appendToolBlocks } from '../lib/messageBlocks';
 import { REASONING_BY_LEVEL, streamOnce, toLlmMessages } from '../lib/agent';
 import type { ChatSummary } from '../../electron/preload';
 
@@ -171,6 +172,7 @@ export const useStore = create<State>((set, get) => {
         thoughtLevel: level,
         superMode: settings.superMode,
         toolCalls: [],
+        blocks: [],
         steps: [],
       }],
     }));
@@ -187,6 +189,7 @@ export const useStore = create<State>((set, get) => {
       let finished = false;
       let continuations = 0;
       let emptyRetries = 0;
+      let afterTools = false;
       const passStart = Date.now();
 
       while (step < maxSteps && !finished) {
@@ -198,6 +201,10 @@ export const useStore = create<State>((set, get) => {
         if (!chat) break;
         const messages = toLlmMessages(chat.messages);
         const reasoning = REASONING_BY_LEVEL[settings.thoughtLevel] ?? 'medium';
+        const hasPriorText = Boolean(chat.messages.find((m) => m.id === targetId)?.content.trim());
+        const joinWithBreak = afterTools;
+        afterTools = false;
+        let firstText = true;
 
         const result = await streamOnce({
           providerId: provider.id,
@@ -210,8 +217,15 @@ export const useStore = create<State>((set, get) => {
           reasoning,
         }, {
           onText: (delta) => {
-            totalText += delta;
-            patchMessage(targetId, (m) => ({ ...m, content: m.content + delta }));
+            const separator = firstText && joinWithBreak && hasPriorText ? '\n\n' : '';
+            firstText = false;
+            const addition = separator + delta;
+            totalText += addition;
+            patchMessage(targetId, (m) => ({
+              ...m,
+              content: m.content + addition,
+              blocks: appendTextBlock(m.blocks, addition, uid('blk')),
+            }));
           },
           onReasoning: (delta) => {
             patchMessage(targetId, (m) => ({ ...m, reasoning: (m.reasoning || '') + delta }));
@@ -240,6 +254,7 @@ export const useStore = create<State>((set, get) => {
           patchMessage(targetId, (m) => ({
             ...m,
             toolCalls: [...(m.toolCalls || []), ...records],
+            blocks: appendToolBlocks(m.blocks, records.map((r) => r.id), () => uid('blk')),
             steps: [...(m.steps || []), ...records.map((r) => ({
               id: uid('step'), kind: 'tool' as const, label: r.name, at: Date.now(), status: 'running' as const,
             }))],
@@ -273,6 +288,7 @@ export const useStore = create<State>((set, get) => {
                 : s)),
             }));
           }
+          afterTools = true;
           continue;
         }
 
@@ -334,7 +350,7 @@ export const useStore = create<State>((set, get) => {
           messages: [...chat.messages, {
             id: next, role: 'assistant', content: '', reasoning: '', createdAt: Date.now(),
             providerId: provider.id, modelId: model.id, modelLabel: model.label || model.id,
-            thoughtLevel: settings.thoughtLevel, superMode: true, toolCalls: [], steps: [],
+            thoughtLevel: settings.thoughtLevel, superMode: true, toolCalls: [], blocks: [], steps: [],
           }],
         }));
         targetId = next;
@@ -408,6 +424,12 @@ export const useStore = create<State>((set, get) => {
               {
                 id: 'd3', role: 'assistant', createdAt: now - 40000, providerId: 'openai', modelId: 'gpt-4.1', modelLabel: 'GPT-4.1', thoughtLevel: 'high',
                 content: '## Supplier audit\n\nI read **four** notes in `workspace/suppliers` and cross-checked the quotes against the delivery log.\n\n### What needs chasing\n\n1. **Manchester Packaging Co.** — quote expired on the 18th, needs a refresh before Friday.\n2. **Northline Cartons** — lead time slipped from 6 to 11 days; ask for a split shipment.\n3. **EcoWrap** — samples arrived but nobody has signed off the recyclability certificate.\n\n> The Manchester quote is the only one with a hard deadline this week.\n\n```ts\nconst chase = suppliers.filter((s) => s.quoteExpired || s.leadTimeDays > 9);\nconsole.log(chase.map((s) => s.name));\n```\n\nEverything else is on track, and the delivery log shows no missed shipments in the last 30 days.',
+                blocks: [
+                  { id: 'db1', kind: 'text', text: 'I read **four** notes in `workspace/suppliers` and cross-checked the quotes against the delivery log.' },
+                  { id: 'db2', kind: 'tool', callId: 't1' },
+                  { id: 'db3', kind: 'tool', callId: 't2' },
+                  { id: 'db4', kind: 'text', text: '### What needs chasing\n\n1. **Manchester Packaging Co.** — quote expired on the 18th, needs a refresh before Friday.\n2. **Northline Cartons** — lead time slipped from 6 to 11 days; ask for a split shipment.\n3. **EcoWrap** — samples arrived but nobody has signed off the recyclability certificate.\n\n> The Manchester quote is the only one with a hard deadline this week.\n\n```ts\nconst chase = suppliers.filter((s) => s.quoteExpired || s.leadTimeDays > 9);\nconsole.log(chase.map((s) => s.name));\n```\n\nEverything else is on track, and the delivery log shows no missed shipments in the last 30 days.' },
+                ],
                 toolCalls: [
                   { id: 't1', name: 'fs_list', args: { path: 'workspace/suppliers' }, status: 'done', result: 'manchester.md\nnorthline.md\necowrap.md\ndelivery-log.csv', startedAt: now - 80000, endedAt: now - 79000, durationMs: 420, risk: 'safe' },
                   { id: 't2', name: 'fs_read', args: { path: 'workspace/suppliers/manchester.md' }, status: 'done', result: '# Manchester Packaging Co.\nQuote valid until 18 Dec. Lead time 7 days.', startedAt: now - 78000, endedAt: now - 77500, durationMs: 180, risk: 'safe' },
