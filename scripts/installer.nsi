@@ -10,7 +10,7 @@ SetCompressorDictSize 64
 !include "LogicLib.nsh"
 
 !define APP_NAME "AGwargon"
-!define APP_VERSION "1.1.3"
+!define APP_VERSION "1.1.4"
 !define APP_PUBLISHER "Ardy"
 !define APP_EXE "AGwargon.exe"
 !define APP_REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\AGwargon"

@@ -186,6 +186,58 @@ export const agentTools = [
     },
   }),
   defineTool({
+    name: 'mcp_server_list', category: 'MCP', risk: 'safe', core: true,
+    description: 'List every MCP server configured in AGwargon with its connection status and the tools it exposes. Use this first for any MCP request, then mcp_server_connect or mcp_server_add.',
+    params: S({}),
+    async run(a, ctx) {
+      if (!ctx.mcp) throw new Error('MCP management is only available in the desktop app.');
+      const servers = ctx.mcp.list();
+      return {
+        count: servers.length,
+        connected: servers.filter((server) => server.status === 'ready').length,
+        servers,
+      };
+    },
+  }),
+  defineTool({
+    name: 'mcp_server_add', category: 'MCP', risk: 'danger',
+    description: 'Add an MCP server to AGwargon and connect it. Use a stdio command such as npx with args, or an HTTP URL. Returns the server and every tool it exposes. Ask the user for the command or URL if they did not provide one.',
+    params: S({
+      name: pStr('Short display name, e.g. filesystem or github'),
+      transport: pStr('stdio or http. Default stdio when command is set, otherwise http'),
+      command: pStr('Executable for a stdio server, e.g. npx, node, uvx'),
+      args: { type: 'array', items: { type: 'string' }, description: 'Command arguments for a stdio server' },
+      url: pStr('HTTP endpoint for a streamable HTTP MCP server'),
+      headers: { type: 'object', description: 'HTTP headers, for example Authorization', additionalProperties: { type: 'string' } },
+      env: { type: 'object', description: 'Environment variables for a stdio server', additionalProperties: { type: 'string' } },
+      autoStart: pBool('Connect automatically next time AGwargon starts'),
+      description: pStr('Optional note about what this server provides'),
+      connect: pBool('Connect immediately. Default true'),
+    }, ['name']),
+    async run(a, ctx) {
+      if (!ctx.mcp) throw new Error('MCP management is only available in the desktop app.');
+      return ctx.mcp.add(a);
+    },
+  }),
+  defineTool({
+    name: 'mcp_server_connect', category: 'MCP', risk: 'danger',
+    description: 'Connect a configured MCP server by id or name and return the tools it exposes. This also refreshes the MCP tools available to you on the next step.',
+    params: S({ server: pStr('Server id or exact name from mcp_server_list') }, ['server']),
+    async run(a, ctx) {
+      if (!ctx.mcp) throw new Error('MCP management is only available in the desktop app.');
+      return ctx.mcp.connect(String(a.server));
+    },
+  }),
+  defineTool({
+    name: 'mcp_server_disconnect', category: 'MCP', risk: 'write',
+    description: 'Disconnect a running MCP server by id or name. Its configuration is kept so it can reconnect later.',
+    params: S({ server: pStr('Server id or exact name from mcp_server_list') }, ['server']),
+    async run(a, ctx) {
+      if (!ctx.mcp) throw new Error('MCP management is only available in the desktop app.');
+      return ctx.mcp.disconnect(String(a.server));
+    },
+  }),
+  defineTool({
     name: 'agent_self_check', category: 'Agent', risk: 'safe',
     description: 'List the agent capabilities available right now: workspace path, enabled permissions and tool count by category.',
     params: S({}),

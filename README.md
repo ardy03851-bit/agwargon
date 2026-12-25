@@ -1,6 +1,6 @@
 # AGwargon
 
-**Agent Grind.** A local-first desktop agentic workspace: any provider, any model, any MCP server, 183 built-in tools, and a sculpted graphite interface with live WebGL ASCII effects.
+**Agent Grind.** A local-first desktop agentic workspace: any provider, any model, any MCP server, 187 built-in tools, and a sculpted graphite interface with live WebGL ASCII effects.
 
 AGwargon is an Electron app that puts a full autonomous agent loop on your own machine. You bring a key (or a local endpoint), pick a model, and the agent plans, calls real tools, reads the results and finishes the job — with every chat saved to disk the moment it changes.
 
@@ -12,7 +12,7 @@ AGwargon is an Electron app that puts a full autonomous agent loop on your own m
 - **Model discovery.** Fetch the model list from a provider with one click, or paste model ids by hand. Context windows, tool support and reasoning styles are detected where possible.
 - **Logos that actually resolve.** Providers, individual models and MCP servers all get an icon. The resolver understands model families (GPT, Claude, Gemini, DeepSeek, Llama, Qwen and more), maps router providers such as Literouter, chains Simple Icons, unavatar, Google, DuckDuckGo and Clearbit, then falls back to a deterministic graphite monogram. Icons are cached on disk and can be refreshed per provider.
 - **MCP, first class.** Paste a URL, a shell command or a full MCP JSON config and AGwargon sets it up. Import `mcpServers` files, add HTTP auth headers, test with save-and-connect, see live status and browse discovered tools. Twelve one-click presets (filesystem, memory, GitHub, Playwright, Postgres, Slack, Notion and more) add and connect in one click.
-- **183 tools.** Files, shell, code, archives, documents, data, media, browser automation, web search, virtual desktops and the agent's own planning tools. Every tool is available to every model through a single schema layer.
+- **187 tools.** Files, shell, code, archives, documents, data, media, browser automation, web search, virtual desktops and the agent's own planning tools. Every tool is available to every model through a single schema layer.
 - **Search providers.** Red AI Search EU ships as a preset, alongside Brave, Tavily, Serper, Exa, DuckDuckGo, SearXNG, Google CSE and Perplexity. Models that search on their own can skip it.
 - **SUPER ULTRA AI THING.** A multi-pass overdrive mode: plan, execute, critique, verify, repair — with more steps, more effort and a relentless self-checking loop.
 - **Thought levels.** Instant, Low, Medium, High, Ultra and Super, each with its own colour, token budget and reasoning behaviour. The composer dropdown is the level picker.
@@ -25,7 +25,7 @@ AGwargon is an Electron app that puts a full autonomous agent loop on your own m
 
 ## Install (Windows)
 
-1. Download `AGwargon-Setup-1.1.3.exe` from the [latest release](../../releases/latest).
+1. Download `AGwargon-Setup-1.1.4.exe` from the [latest release](../../releases/latest).
 2. Run it. The installer is per-user friendly and lets you choose the install directory.
 3. Launch **AGwargon**, open **Settings → Providers**, pick a preset, paste your API key and press **Apply**.
 
@@ -81,13 +81,13 @@ Keys live in an encrypted vault under the app's user data directory. Provider en
 - **stdio**: a command plus arguments and environment variables, e.g. `npx -y @modelcontextprotocol/server-filesystem .`
 - **HTTP**: a URL, with optional headers for hosted servers.
 
-Servers can auto-start with the app. Tool names are namespaced per server, and MCP tools appear to the model alongside built-in tools. Live status and discovered tool lists are shown per server.
+Servers can auto-start with the app. Tool names are namespaced per server, and MCP tools appear to the model alongside built-in tools. Live status and discovered tool lists are shown per server. The agent can also list, add, connect and disconnect servers itself with the MCP control tools, then call the exposed tools in the same turn.
 
 ---
 
 ## Tools
 
-183 tools across these families:
+187 tools across these families:
 
 - **Filesystem** — read, write, patch, list, search, move, copy, delete, stat, glob.
 - **Shell and system** — run commands, inspect processes, environment, disks, clipboard, notifications, virtual desktops.
@@ -97,6 +97,7 @@ Servers can auto-start with the app. Tool names are namespaced per server, and M
 - **Media** — image metadata, resize, convert, OCR-style inspection.
 - **Browser and web** — navigate, click, type, screenshot, extract text, fetch pages, search the web.
 - **Agent** — plan, todo list, scratchpad, delegate, wait, finish.
+- **MCP control** — list, add, connect and disconnect MCP servers, then inspect every tool they expose.
 
 Approval modes let you allow everything, ask before shell/network/delete operations, or restrict to an allowlist. Tools can be disabled individually.
 
@@ -113,6 +114,17 @@ Toggle **SUPER** in the composer. The agent runs a multi-pass loop instead of a 
 5. **Repair** — fix what failed and repeat until it holds.
 
 SUPER raises the step ceiling, reasoning budget and retry tolerance. It is slower on purpose and visibly shows each pass.
+
+---
+
+## What's new in 1.1.4
+
+- **The workspace now exists on first run.** AGwargon creates its workspace folder automatically. Windows was reporting that missing folder as `spawn ... ENOENT`, which made shell, Node and Python all look broken when the real problem was the missing working directory.
+- **Process errors are honest.** A tool that cannot start now fails with the real reason instead of appearing as a successful empty result. A bad working directory is named as such and is never blamed on a missing executable.
+- **Windows shell and process lookup is robust.** PowerShell is resolved from the Windows system folder rather than relying on PATH, and process listing falls back to native `tasklist` instead of returning zero processes when PowerShell cannot answer.
+- **The agent can manage MCP itself.** New tools list configured servers, add a stdio command or HTTP endpoint, connect or disconnect one, and return every tool it exposes. Newly connected MCP tools become available on the next step of the same turn.
+- **MCP tool calls now resolve correctly.** Tool schemas use the server name while the invocation index used the internal id, so calling an exposed MCP tool could miss. Both now use the same name.
+- **No more tool-breakage spirals.** The agent is instructed to read the exact error, adapt once, and stop investigating the environment after a second environment failure instead of narrating broken tools.
 
 ---
 

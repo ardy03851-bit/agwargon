@@ -236,6 +236,11 @@ export async function executeTool(
       work,
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Tool "${name}" timed out after ${Math.round(timeout / 1000)}s`)), timeout)),
     ]);
+    // A process that never started is a tool failure, not a successful empty
+    // result. Surface the real reason instead of letting a model guess.
+    if (result && typeof result === 'object' && (result as any).spawnError) {
+      throw new Error(String((result as any).stderr || `Could not start the process for ${name}.`));
+    }
     const text = textOf(result);
     return {
       ok: true,

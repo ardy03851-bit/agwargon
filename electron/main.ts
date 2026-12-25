@@ -88,8 +88,12 @@ function syncMcpTools(serverId: string, tools: { name: string }[]) {
   for (const [key, value] of [...mcpToolIndex.entries()]) {
     if (value.serverId === serverId) mcpToolIndex.delete(key);
   }
+  // Schemas are named from the server's display name, so the invocation index
+  // must use the same name. Using the internal id here made every MCP tool
+  // unreachable after the model called it.
+  const serverName = settingsService().raw().mcpServers.find((server) => server.id === serverId)?.name || serverId;
   for (const tool of tools) {
-    mcpToolIndex.set(mcpToolName(serverId, tool.name), { serverId, tool: tool.name });
+    mcpToolIndex.set(mcpToolName(serverName, tool.name), { serverId, tool: tool.name });
   }
 }
 
@@ -111,6 +115,101 @@ function mcpSchemas(): LlmToolSchema[] {
     }
   }
   return out;
+}
+
+function resolveMcpServer(ref: string) {
+  const servers = settingsService().raw().mcpServers;
+  const wanted = String(ref || '').trim();
+  if (!wanted) throw new Error('Give the MCP server id or name.');
+  const byId = servers.find((server) => server.id === wanted);
+  if (byId) return byId;
+  const matches = servers.filter((server) => server.name.toLowerCase() === wanted.toLowerCase());
+  if (matches.length === 1) return matches[0];
+  if (matches.length > 1) throw new Error(`More than one MCP server is named "${wanted}". Use its id instead.`);
+  throw new Error(`MCP server "${wanted}" is not configured. Use mcp_server_list to see the available servers.`);
+}
+
+function mcpServerView(config: any, errorOverride?: string) {
+  const conn = mcpService().get(config.id);
+  return {
+    id: config.id,
+    name: config.name,
+    transport: config.transport,
+    enabled: config.enabled !== false,
+    status: errorOverride ? 'error' : (conn?.status || 'idle'),
+    error: errorOverride || conn?.error,
+    command: config.command,
+    url: config.url,
+    autoStart: Boolean(config.autoStart),
+    tools: (conn?.tools || []).map((tool) => ({ name: tool.name, description: tool.description })),
+  };
+}
+
+/** Management surface exposed to agent tools. Keeping it here means the agent
+ * uses the same settings, connection service and schema sync as the UI. */
+function mcpToolApi() {
+  return {
+    list: () => settingsService().raw().mcpServers.map((config) => mcpServerView(config)),
+    async add(input: Record<string, any>) {
+      const settings = settingsService().raw();
+      const name = String(input.name || '').trim();
+      if (!name) throw new Error('A server name is required.');
+      const transport = input.transport === 'http' || input.transport === 'stdio'
+        ? input.transport
+        : (input.command ? 'stdio' : 'http');
+      const command = transport === 'stdio' ? String(input.command || '').trim() : undefined;
+      const url = transport === 'http' ? String(input.url || '').trim() : undefined;
+      if (transport === 'stdio' && !command) throw new Error('A stdio MCP server needs a command, for example npx.');
+      if (transport === 'http' && !/^https?:\/\//i.test(url || '')) throw new Error('An HTTP MCP server needs an http(s) URL.');
+      const idBase = `mcp_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || Date.now().toString(36)}`;
+      let id = idBase;
+      let suffix = 2;
+      while (settings.mcpServers.some((server) => server.id === id)) id = `${idBase}_${suffix++}`;
+      const asStringMap = (value: unknown) => value && typeof value === 'object'
+        ? Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, val]) => [key, String(val)]))
+        : undefined;
+      const config: any = {
+        id,
+        name,
+        transport,
+        enabled: true,
+        autoStart: Boolean(input.autoStart),
+        description: input.description ? String(input.description) : undefined,
+        command,
+        args: Array.isArray(input.args) ? input.args.map((arg: unknown) => String(arg)) : undefined,
+        url,
+        headers: transport === 'http' ? asStringMap(input.headers) : undefined,
+        env: transport === 'stdio' ? asStringMap(input.env) : undefined,
+        createdAt: Date.now(),
+      };
+      settingsService().update({ mcpServers: [...settings.mcpServers, config] });
+      let connected = false;
+      let error: string | undefined;
+      if (input.connect !== false) {
+        try {
+          const tools = await mcpService().connect(config);
+          syncMcpTools(id, tools);
+          connected = true;
+        } catch (err: any) {
+          error = String(err?.message || err);
+          syncMcpTools(id, []);
+        }
+      }
+      return { server: mcpServerView(config, error), connected, error };
+    },
+    async connect(ref: string) {
+      const config = resolveMcpServer(ref);
+      const tools = await mcpService().connect(config);
+      syncMcpTools(config.id, tools);
+      return mcpServerView(config);
+    },
+    async disconnect(ref: string) {
+      const config = resolveMcpServer(ref);
+      await mcpService().disconnect(config.id);
+      syncMcpTools(config.id, []);
+      return mcpServerView(config);
+    },
+  };
 }
 
 /* ----------------------------- tool execution ----------------------------- */
@@ -144,9 +243,18 @@ ipcMain.handle('tool:approval-response', (_e, payload: { id: string; approved: b
   return { ok: false };
 });
 
+function ensureWorkspace(dir: string) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (err: any) {
+    console.warn('[workspace] could not create', dir, err?.message);
+  }
+}
+
 function toolContext() {
   const settings = settingsService().raw();
   const workspace = settings.workspaceDir || app.getPath('documents');
+  ensureWorkspace(workspace);
   return {
     workspace,
     allowShell: settings.tools.allowShell !== false,
@@ -159,6 +267,7 @@ function toolContext() {
       return path.isAbsolute(out) ? path.normalize(out) : path.join(workspace, out);
     },
     log: (message: string) => { if (isDev) console.log('[tool]', message); },
+    mcp: mcpToolApi(),
   };
 }
 
@@ -254,12 +363,10 @@ function registerIpc() {
     const started = Date.now();
     const ctx = toolContext();
 
-    /* MCP tools are proxied to their server. */
-    if (request.name.startsWith('mcp_')) {
-      const entry = mcpToolIndex.get(request.name);
-      if (!entry) {
-        return { ok: false, name: request.name, error: 'That MCP tool is not connected any more. Reconnect the server in Settings → MCP.', durationMs: 0 };
-      }
+    /* Connected MCP tools are proxied to their server. */
+    const mcpEntry = mcpToolIndex.get(request.name);
+    if (mcpEntry) {
+      const entry = mcpEntry;
       try {
         const result = await mcpService().callTool(entry.serverId, entry.tool, request.args || {});
         return { ok: !result.isError, name: request.name, result: result.text, error: result.isError ? result.text : undefined, durationMs: Date.now() - started };
@@ -371,6 +478,7 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
+    ensureWorkspace(settingsService().raw().workspaceDir);
 
     session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
       callback(['clipboard-read', 'clipboard-sanitized-write', 'notifications'].includes(permission));

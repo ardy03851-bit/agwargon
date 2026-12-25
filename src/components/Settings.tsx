@@ -46,7 +46,7 @@ export function Settings() {
           ))}
           <div className="settings-nav-foot">
             <div>AGwargon v{version}</div>
-            <div style={{ marginTop: 3 }}>{settings?.providers.length ?? 0} providers · {catalog?.length || 183} tools</div>
+            <div style={{ marginTop: 3 }}>{settings?.providers.length ?? 0} providers · {catalog?.length || 187} tools</div>
           </div>
       </nav>
 
@@ -321,7 +321,7 @@ function AboutPanel() {
       <div className="settings-header"><div><div className="settings-h1">About AGwargon</div><div className="settings-section-sub">Agent Grind · built by Ardy</div></div></div>
       <div className="settings-section">
         <div className="settings-section-body">
-          <div className="notice"><Icon name="sparkles" size={14} />AGwargon is a local-first agentic workspace: any provider, any model, 183 tools, MCP everywhere, and a sculpted graphite interface.</div>
+          <div className="notice"><Icon name="sparkles" size={14} />AGwargon is a local-first agentic workspace: any provider, any model, 187 tools, MCP everywhere, and a sculpted graphite interface.</div>
           <div className="settings-grid-2">
             <div className="settings-row"><div className="settings-row-info"><div className="settings-row-title">Version</div><div className="settings-row-desc">{info?.version || '1.0.0'}</div></div></div>
             <div className="settings-row"><div className="settings-row-info"><div className="settings-row-title">Electron</div><div className="settings-row-desc">{info?.electron || '—'} · Chromium {info?.chrome || '—'}</div></div></div>

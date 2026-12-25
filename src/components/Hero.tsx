@@ -64,7 +64,7 @@ export function Hero({ children }: { children?: ReactNode }) {
         {children && <div className="hero-composer">{children}</div>}
 
         <div className="hero-meta">
-          <span><b>{tools.length || 183}</b> tools</span>
+          <span><b>{tools.length || 187}</b> tools</span>
           <i className="sep" />
           <span><b>{settings?.providers.length ?? 0}</b> providers</span>
           <i className="sep" />

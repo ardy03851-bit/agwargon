@@ -267,6 +267,12 @@ export const useStore = create<State>((set, get) => {
               toolCalls: (m.toolCalls || []).map((c) => (c.id === record.id ? { ...c, status: 'running' } : c)),
             }));
             const run = await api.tools.run({ name: record.name, args: record.args, callId: record.id, chatId });
+            // A newly connected MCP server exposes new tools immediately.
+            // Refresh the model's tool list before the next agent step.
+            if (run.ok && ['mcp_server_add', 'mcp_server_connect', 'mcp_server_disconnect'].includes(record.name)) {
+              try { schemas = await api.tools.schemas(); } catch { /* keep the previous list */ }
+              await get().reloadSettings().catch(() => null);
+            }
             const text = run.ok
               ? typeof run.result === 'string' ? run.result : JSON.stringify(run.result, null, 2)
               : undefined;
@@ -376,6 +382,9 @@ export const useStore = create<State>((set, get) => {
     const parts = [settings.systemPrompt];
     parts.push(`\nEnvironment: ${navigator.platform} desktop app, model ${modelLabel}. Workspace: ${settings.workspaceDir}.`);
     parts.push(`Thinking effort: ${level}. Be decisive; use tools to verify rather than guessing.`);
+    if (!settings.systemPrompt.includes('Never describe a tool as broken')) {
+      parts.push('Tool discipline: read the exact error and adapt once. If two attempts fail for the same environment reason, stop investigating the environment, state the real error, and ask one focused question or use another working route. Never describe a tool as broken because another tool failed, and never inspect AGwargon itself unless the user asked you to debug the app. For MCP work, use mcp_server_list, mcp_server_add and mcp_server_connect; ask for the command or URL if it was not provided.');
+    }
     if (settings.superMode) {
       parts.push(`SUPER ULTRA AI THING is active. Work in passes: plan, execute, critique, verify. Do not stop at a first draft when verification is possible. This is pass ${pass + 1}.`);
     }

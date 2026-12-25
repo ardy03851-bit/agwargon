@@ -1,7 +1,7 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { defineTool, ensureDir, humanBytes, pathExists, runProcess, walkSync } from './types';
+import { defineTool, ensureDir, humanBytes, pathExists, runProcess, walkSync, windowsPowerShell } from './types';
 
 const S = (props: Record<string, any>, required: string[] = []) => ({
   type: 'object' as const, properties: props, required, additionalProperties: false,
@@ -75,7 +75,10 @@ export const codeTools = [
             timeoutMs: Math.min(Number(a.timeoutMs) || 60000, 600000),
           });
           last = res;
-          if (res.code !== -1 && !/ENOENT/.test(res.stderr)) return { ...res, python: bin, file };
+          // A bad working directory affects every candidate. Report it once
+          // instead of claiming Python is missing.
+          if (res.spawnError && /Working directory/i.test(res.stderr)) throw new Error(res.stderr);
+          if (!res.spawnError) return { ...res, python: bin, file };
         }
         throw new Error(`Python not available. ${last?.stderr || ''}`);
       } finally {
@@ -94,7 +97,7 @@ export const codeTools = [
     async run(a, ctx) {
       if (!ctx.allowShell) throw new Error('Shell access is disabled in Settings → Tools.');
       const isWin = process.platform === 'win32';
-      const shell = isWin ? 'powershell.exe' : '/bin/sh';
+      const shell = isWin ? windowsPowerShell() : '/bin/sh';
       const args = isWin ? ['-NoProfile', '-NonInteractive', '-Command', String(a.command)] : ['-c', String(a.command)];
       const res = await runProcess(shell, args, {
         cwd: a.cwd ? ctx.resolvePath(a.cwd) : ctx.workspace,
@@ -308,7 +311,7 @@ export const codeTools = [
         if (!command) command = 'echo "No test suite detected"';
       }
       const isWin = process.platform === 'win32';
-      const res = await runProcess(isWin ? 'powershell.exe' : '/bin/sh', isWin ? ['-NoProfile', '-Command', command] : ['-c', command], {
+      const res = await runProcess(isWin ? windowsPowerShell() : '/bin/sh', isWin ? ['-NoProfile', '-Command', command] : ['-c', command], {
         cwd: dir, timeoutMs: 600000,
       });
       return { ...res, command, passed: res.code === 0 };

@@ -5,6 +5,26 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 
+export interface ToolMcpServerView {
+  id: string;
+  name: string;
+  transport: 'stdio' | 'http';
+  enabled: boolean;
+  status: string;
+  error?: string;
+  command?: string;
+  url?: string;
+  autoStart?: boolean;
+  tools: { name: string; description?: string }[];
+}
+
+export interface ToolMcpApi {
+  list: () => ToolMcpServerView[];
+  add: (input: Record<string, any>) => Promise<{ server: ToolMcpServerView; connected: boolean; error?: string }>;
+  connect: (ref: string) => Promise<ToolMcpServerView>;
+  disconnect: (ref: string) => Promise<ToolMcpServerView>;
+}
+
 export interface ToolCtx {
   workspace: string;
   allowShell: boolean;
@@ -12,6 +32,8 @@ export interface ToolCtx {
   /** Workspace-relative by default; absolute paths pass through. */
   resolvePath: (p: string) => string;
   log: (message: string) => void;
+  /** Present in the desktop app; lets the agent manage MCP servers directly. */
+  mcp?: ToolMcpApi;
 }
 
 export interface ToolDef {
@@ -53,6 +75,20 @@ export function resolvePath(p: string, workspace: string): string {
   return path.normalize(out);
 }
 
+/** Resolve Windows system tools directly so a stripped-down PATH cannot make
+ * PowerShell look missing. */
+export function windowsPowerShell(): string {
+  const root = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows';
+  const full = path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return fs.existsSync(full) ? full : 'powershell.exe';
+}
+
+export function windowsSystemExe(name: string): string {
+  const root = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows';
+  const full = path.join(root, 'System32', name);
+  return fs.existsSync(full) ? full : name;
+}
+
 export function humanBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -81,6 +117,8 @@ export interface RunResult {
   stderr: string;
   timedOut: boolean;
   durationMs: number;
+  /** True when the executable or working directory could not be started. */
+  spawnError?: boolean;
 }
 
 export function runProcess(
@@ -91,6 +129,17 @@ export function runProcess(
   const { cwd, timeoutMs = 120000, env, shell = false, input, maxOutput = 60000 } = opts;
   return new Promise((resolve) => {
     const started = Date.now();
+    if (cwd) {
+      try {
+        if (!fs.statSync(cwd).isDirectory()) throw new Error('not a directory');
+      } catch {
+        resolve({
+          code: -1, stdout: '', stderr: `Working directory does not exist or is not a directory: ${cwd}`,
+          timedOut: false, durationMs: 0, spawnError: true,
+        });
+        return;
+      }
+    }
     let child;
     try {
       child = spawn(command, args, {
@@ -98,7 +147,10 @@ export function runProcess(
         windowsHide: true,
       });
     } catch (err: any) {
-      resolve({ code: -1, stdout: '', stderr: String(err?.message || err), timedOut: false, durationMs: 0 });
+      resolve({
+        code: -1, stdout: '', stderr: `Could not start "${command}": ${String(err?.message || err)}`,
+        timedOut: false, durationMs: 0, spawnError: true,
+      });
       return;
     }
     let stdout = '';
@@ -116,7 +168,10 @@ export function runProcess(
     });
     child.on('error', (err) => {
       clearTimeout(timer);
-      resolve({ code: -1, stdout, stderr: stderr + String(err?.message || err), timedOut, durationMs: Date.now() - started });
+      resolve({
+        code: -1, stdout, stderr: `Could not start "${command}": ${String(err?.message || err)}`,
+        timedOut, durationMs: Date.now() - started, spawnError: true,
+      });
     });
     child.on('close', (code) => {
       clearTimeout(timer);

@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import fsp from 'node:fs/promises';
-import { defineTool, ensureDir, humanBytes, runProcess } from './types';
+import { defineTool, ensureDir, humanBytes, runProcess, windowsPowerShell, windowsSystemExe } from './types';
 
 const S = (props: Record<string, any>, required: string[] = []) => ({
   type: 'object' as const, properties: props, required, additionalProperties: false,
@@ -65,13 +65,27 @@ export const systemTools = [
     async run(a) {
       const limit = Number(a.limit) || 25;
       if (process.platform === 'win32') {
-        const res = await runProcess('powershell.exe', ['-NoProfile', '-Command',
+        const res = await runProcess(windowsPowerShell(), ['-NoProfile', '-Command',
           `Get-Process | Sort-Object -Descending WS | Select-Object -First ${limit * 3} Id,ProcessName,@{n='MB';e={[math]::Round($_.WS/1MB,1)}},CPU | ConvertTo-Json -Compress`]);
         let rows: any[] = [];
-        try { rows = JSON.parse(res.stdout); } catch { rows = []; }
-        if (!Array.isArray(rows)) rows = [rows];
-        const filtered = (a.filter ? rows.filter((r) => String(r.ProcessName).toLowerCase().includes(String(a.filter).toLowerCase())) : rows).slice(0, limit);
-        return { platform: 'win32', count: filtered.length, processes: filtered.map((r) => ({ pid: r.Id, name: r.ProcessName, memoryMB: r.MB, cpu: r.CPU })) };
+        try { rows = JSON.parse(res.stdout.replace(/^\uFEFF/, '')); } catch { rows = []; }
+        if (!Array.isArray(rows)) rows = rows ? [rows] : [];
+        if (rows.length) {
+          const filtered = (a.filter ? rows.filter((r) => String(r.ProcessName).toLowerCase().includes(String(a.filter).toLowerCase())) : rows).slice(0, limit);
+          return { platform: 'win32', source: 'powershell', count: filtered.length, processes: filtered.map((r) => ({ pid: r.Id, name: r.ProcessName, memoryMB: r.MB, cpu: r.CPU })) };
+        }
+        // If PowerShell is unavailable or its JSON is unreadable, tasklist is a
+        // native fallback. Never report zero processes when the query failed.
+        const fallback = await runProcess(windowsSystemExe('tasklist.exe'), ['/FO', 'CSV', '/NH']);
+        if (!fallback.spawnError && fallback.code === 0) {
+          const parsed = fallback.stdout.split(/\r?\n/).map((line) => {
+            const match = line.match(/^\"([^\"]+)\",\"(\d+)\"/);
+            return match ? { pid: Number(match[2]), name: match[1] } : null;
+          }).filter(Boolean) as { pid: number; name: string }[];
+          const filtered = parsed.filter((row) => !a.filter || row.name.toLowerCase().includes(String(a.filter).toLowerCase())).slice(0, limit);
+          return { platform: 'win32', source: 'tasklist', count: filtered.length, processes: filtered };
+        }
+        throw new Error(`Could not list processes. ${res.spawnError ? res.stderr : res.stderr || 'PowerShell returned no data.'}`);
       }
       const res = await runProcess('ps', ['-eo', 'pid,comm,pcpu,rss', '--sort=-rss']);
       const lines = res.stdout.trim().split('\n').slice(1);
@@ -223,7 +237,7 @@ export const systemTools = [
       const e = await electron();
       if (e?.powerMonitor?.getSystemIdleTime) { /* available in app */ }
       if (process.platform === 'win32') {
-        const res = await runProcess('powershell.exe', ['-NoProfile', '-Command',
+        const res = await runProcess(windowsPowerShell(), ['-NoProfile', '-Command',
           "(Get-CimInstance Win32_Battery | Select-Object EstimatedChargeRemaining,BatteryStatus | ConvertTo-Json -Compress)"]);
         try { return JSON.parse(res.stdout); } catch { return { available: false }; }
       }
@@ -289,7 +303,7 @@ export const systemTools = [
       const filter = String(a.filter || '').toLowerCase();
       let names: string[] = [];
       if (process.platform === 'win32') {
-        const res = await runProcess('powershell.exe', ['-NoProfile', '-Command',
+        const res = await runProcess(windowsPowerShell(), ['-NoProfile', '-Command',
           "Get-ItemProperty HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* | Select-Object -ExpandProperty DisplayName"]);
         names = res.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
       } else if (process.platform === 'darwin') {
