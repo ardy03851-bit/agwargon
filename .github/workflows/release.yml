@@ -31,7 +31,9 @@ jobs:
         run: npm run test
 
       - name: Build installer
-        run: npm run dist:win
+        # electron-builder auto-publishes when it detects CI; the release step
+        # below owns that, so keep the packaging step offline.
+        run: npm run dist:win -- --publish never
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
