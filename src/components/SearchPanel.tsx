@@ -4,6 +4,7 @@ import { SEARCH_PRESETS } from '../../shared/presets';
 import { api, cx } from '../lib/api';
 import { Icon } from '../lib/icons';
 import { useStore } from '../store/useStore';
+import { SculptedSwitch } from './Sculpted';
 
 export function SearchPanel() {
   const settings = useStore((s) => s.settings);
@@ -24,10 +25,14 @@ export function SearchPanel() {
             <div className="settings-section-title">Search providers</div>
             <div className="settings-section-sub">Give models live web access. Red AI Search EU is pre-seeded with your key.</div>
           </div>
-          <button className={cx('toggle', settings?.searchEnabled && 'on')} title="Enable search tools" onClick={async () => {
-            await api.settings.update({ searchEnabled: !settings?.searchEnabled });
-            await reload();
-          }} />
+          <SculptedSwitch
+            checked={Boolean(settings?.searchEnabled)}
+            label="Enable search tools"
+            onChange={async (next) => {
+              await api.settings.update({ searchEnabled: next });
+              await reload();
+            }}
+          />
         </div>
         <div className="settings-section-body">
           <div className="provider-list">

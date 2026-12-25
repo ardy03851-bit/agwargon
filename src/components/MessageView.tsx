@@ -5,6 +5,7 @@ import { renderMarkdown } from '../lib/markdown';
 import { Icon } from '../lib/icons';
 import { useStore } from '../store/useStore';
 import { CopyButton, ThinkingPanel, ToolList } from './ToolCallCard';
+import { SculptedAvatar } from './Sculpted';
 
 export function MessageView({ message, isLast }: { message: ChatMessage; isLast: boolean }) {
   const streaming = useStore((s) => s.streaming);
@@ -26,9 +27,13 @@ export function MessageView({ message, isLast }: { message: ChatMessage; isLast:
   return (
     <div className={cx('msg', isUser ? 'user' : 'assistant')} data-id={message.id}>
       <div className="msg-avatar">
-        {isUser
-          ? <div className="user-ava">AR</div>
-          : <div className="user-ava" style={{ background: 'linear-gradient(145deg,#2b3640,#15191f)', color: 'var(--sage-lt)' }}>AG</div>}
+        <SculptedAvatar
+          size={38}
+          preset={isUser ? 'orbit' : 'core'}
+          seed={isUser ? 1 : 0}
+          state={isUser ? 'idle' : live ? 'streaming' : message.error ? 'error' : 'done'}
+          label={isUser ? 'You' : 'AGwargon'}
+        />
       </div>
       <div className="msg-main">
         <div className="msg-head">

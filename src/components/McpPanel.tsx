@@ -4,6 +4,7 @@ import { MCP_PRESETS } from '../../shared/presets';
 import { api, cx, uid } from '../lib/api';
 import { Icon } from '../lib/icons';
 import { useStore } from '../store/useStore';
+import { SculptedSwitch } from './Sculpted';
 
 interface LiveStatus { id: string; status: string; tools: { name: string; description?: string }[]; error?: string }
 
@@ -81,9 +82,13 @@ export function McpPanel() {
                             }
                           }}>Connect</button>}
                       <button className="btn btn-ghost" onClick={() => setEditing(srv)}>Edit</button>
-                      <button className={cx('toggle', srv.enabled && 'on')} onClick={async () => {
-                        await saveServers(servers.map((s) => s.id === srv.id ? { ...s, enabled: !s.enabled } : s));
-                      }} />
+                      <SculptedSwitch
+                        checked={srv.enabled}
+                        label={`Enable ${srv.name}`}
+                        onChange={async (next) => {
+                          await saveServers(servers.map((s) => s.id === srv.id ? { ...s, enabled: next } : s));
+                        }}
+                      />
                     </div>
                   </div>
                   {tools.length > 0 && (
@@ -218,7 +223,7 @@ function McpEditor({ server, onClose, onSave, onDelete }: {
               <div className="settings-row-desc">Connect automatically when AGwargon boots.</div>
             </div>
             <div className="settings-row-ctl">
-              <button className={cx('toggle', autoStart && 'on')} onClick={() => setAutoStart((v) => !v)} />
+              <SculptedSwitch checked={autoStart} label="Start automatically" onChange={(next) => setAutoStart(next)} />
             </div>
           </div>
         </div>

@@ -3,6 +3,7 @@ import type { ToolSettings } from '../../shared/types';
 import { api, cx } from '../lib/api';
 import { Icon } from '../lib/icons';
 import { useStore } from '../store/useStore';
+import { SculptedSwitch } from './Sculpted';
 
 export function ToolsPanel() {
   const catalog = useStore((s) => s.toolCatalog) ?? [];
@@ -63,9 +64,9 @@ export function ToolsPanel() {
             <div className="field">
               <span>Capabilities</span>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', height: 32 }}>
-                <button className={cx('toggle', settings?.tools.allowShell && 'on')} onClick={() => void patchTools({ allowShell: !settings?.tools.allowShell })} />
+                <SculptedSwitch checked={Boolean(settings?.tools.allowShell)} label="Allow shell" onChange={(next) => void patchTools({ allowShell: next })} />
                 <span style={{ fontSize: 11.5, color: 'var(--text-3)' }}>Shell</span>
-                <button className={cx('toggle', settings?.tools.allowNetwork && 'on')} onClick={() => void patchTools({ allowNetwork: !settings?.tools.allowNetwork })} />
+                <SculptedSwitch checked={Boolean(settings?.tools.allowNetwork)} label="Allow network" onChange={(next) => void patchTools({ allowNetwork: next })} />
                 <span style={{ fontSize: 11.5, color: 'var(--text-3)' }}>Network</span>
               </div>
             </div>
@@ -103,15 +104,17 @@ export function ToolsPanel() {
                         <span className="tag" style={{ marginLeft: 'auto' }}>{t.risk}</span>
                       </div>
                       <div className="tool-tile-desc">{t.description}</div>
-                      <button
-                        className={cx('toggle', !disabled.has(t.name) && 'on')}
-                        style={{ marginTop: 8 }}
-                        onClick={async () => {
-                          const next = new Set(disabled);
-                          if (next.has(t.name)) next.delete(t.name); else next.add(t.name);
-                          await patchTools({ disabled: [...next] });
-                        }}
-                      />
+                      <div style={{ marginTop: 8 }}>
+                        <SculptedSwitch
+                          checked={!disabled.has(t.name)}
+                          label={`Enable ${t.name}`}
+                          onChange={async (next) => {
+                            const set2 = new Set(disabled);
+                            if (next) set2.delete(t.name); else set2.add(t.name);
+                            await patchTools({ disabled: [...set2] });
+                          }}
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>

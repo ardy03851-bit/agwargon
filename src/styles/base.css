@@ -123,7 +123,7 @@ a { color: var(--silver); text-decoration: none; }
   transition: border-color 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out), background 0.18s;
   user-select: text;
 }
-.textarea { height: auto; min-height: 76px; padding: 9px 11px; resize: vertical; line-height: 1.5; }
+.textarea { height: auto; min-height: 76px; padding: 9px 11px; resize: none; line-height: 1.5; }
 .input:hover, .textarea:hover, .select:hover { border-color: var(--hairline-strong); }
 .input:focus, .textarea:focus, .select:focus {
   outline: none;

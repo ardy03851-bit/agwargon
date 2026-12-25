@@ -6,44 +6,47 @@ import { useStore } from '../store/useStore';
 /* ------------------------------- boot splash ------------------------------- */
 
 export function BootSplash({ onDone }: { onDone: () => void }) {
-  const hostRef = useRef<HTMLDivElement>(null);
   const [gone, setGone] = useState(false);
+  const stageRef = useRef<HTMLDivElement>(null);
   const ascii = useStore((s) => s.settings?.appearance.asciiEffects ?? true);
 
   useEffect(() => {
-    const host = hostRef.current;
-    if (!host) { onDone(); setGone(true); return; }
-    if (!ascii || !window.WebGLAsciiOrbLoader) {
-      const t = setTimeout(() => { setGone(true); onDone(); }, 260);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      setTimeout(() => { setGone(true); onDone(); }, 240);
+    };
+    if (!ascii || !window.WebGLMorphAsciiLoader) {
+      const t = setTimeout(finish, 420);
       return () => clearTimeout(t);
     }
     let loader: any = null;
     try {
-      loader = new window.WebGLAsciiOrbLoader({
-        target: host,
+      loader = new window.WebGLMorphAsciiLoader({
+        target: stageRef.current || document.body,
         accent: 'silver',
-        duration: 2300,
-        minDuration: 1700,
-        phases: ['INITIALIZING CORE', 'MOUNTING AGENT RUNTIME', 'CALIBRATING OPTICS', 'READY'],
-        onComplete: () => {
-          setTimeout(() => { setGone(true); onDone(); }, 260);
-        },
+        duration: 2500,
+        minDuration: 2000,
+        onComplete: finish,
       });
     } catch {
-      setGone(true);
-      onDone();
+      finish();
     }
-    return () => { try { loader?.destroy(); } catch { /* ignore */ } };
+    const safety = setTimeout(finish, 6000);
+    return () => {
+      clearTimeout(safety);
+      try { loader?.destroy(); } catch { /* ignore */ }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (gone) return null;
   return (
     <div className="boot-splash">
-      <div className="boot-host" ref={hostRef} />
-      <div className="boot-phases">initialising agent runtime</div>
-      <div className="boot-brand">
-        <div className="brand-name" style={{ fontSize: 13 }}>AG<em>wargon</em></div>
+      <div className="boot-splash-stage" ref={stageRef} />
+      <div className="boot-brand boot-brand-overlay">
+        <div className="brand-name">AG<em>wargon</em></div>
         <div className="boot-sub">Agent Grind · local agentic workspace</div>
       </div>
     </div>
@@ -67,15 +70,15 @@ export function AsciiTransition({ trigger }: { trigger: string }) {
       inst = new window.WebGLAsciiTransition({
         mode: 'diagonal',
         accent: 'silver',
-        inDuration: 620,
-        holdDuration: 190,
-        outDuration: 620,
-        cellSize: 15,
-        label: 'SYNCING VIEW',
+        inDuration: 340,
+        holdDuration: 60,
+        outDuration: 340,
+        cellSize: 18,
+        label: '',
       });
-      inst.play({ originX: 0.7, originY: 0.3 });
+      inst.play({ originX: 0.5, originY: 0.5 });
     } catch { /* ignore */ }
-    const t = setTimeout(() => { try { inst?.destroy(); } catch { /* ignore */ } }, 1800);
+    const t = setTimeout(() => { try { inst?.destroy(); } catch { /* ignore */ } }, 1200);
     return () => { clearTimeout(t); try { inst?.destroy(); } catch { /* ignore */ } };
   }, [trigger]);
 

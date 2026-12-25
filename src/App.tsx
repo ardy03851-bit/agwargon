@@ -91,7 +91,7 @@ export default function App() {
           </div>
         </main>
       </div>
-      <AsciiTransition trigger={`${view}:${chat?.id ?? 'none'}:${settingsTab}`} />
+      <AsciiTransition trigger={view === 'settings' ? 'settings' : chat && chat.messages.length ? `chat:${chat.id}` : 'home'} />
       <NotificationHost />
       <ApprovalPrompt />
     </div>

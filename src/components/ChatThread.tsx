@@ -39,7 +39,7 @@ export function ChatThread() {
             {chat.title}
           </div>
           <div className="thread-sub">
-            {chat.messages.filter((m) => m.role === 'user').length} turns · {tokens.toLocaleString()} tokens · {relativeTime(chat.updatedAt)}
+            {chat.messages.filter((m) => m.role === 'user').length} {chat.messages.filter((m) => m.role === 'user').length === 1 ? 'turn' : 'turns'} · {tokens.toLocaleString()} tokens · {relativeTime(chat.updatedAt)}
           </div>
         </div>
         <div className="thread-head-actions">
@@ -52,8 +52,8 @@ export function ChatThread() {
         </div>
       </div>
 
-      {chat.messages.map((m, i) => (
-        <MessageView key={m.id} message={m} isLast={i === chat.messages.length - 1} />
+      {chat.messages.filter((m) => !m.hidden).map((m, i, list) => (
+        <MessageView key={m.id} message={m} isLast={i === list.length - 1} />
       ))}
 
       {streaming.active && streaming.label && (

@@ -4,6 +4,7 @@ import { PROVIDER_PRESETS } from '../../shared/presets';
 import { api, cx } from '../lib/api';
 import { Icon } from '../lib/icons';
 import { useStore } from '../store/useStore';
+import { SculptedSwitch } from './Sculpted';
 
 export function ProvidersPanel() {
   const settings = useStore((s) => s.settings);
@@ -58,11 +59,11 @@ export function ProvidersPanel() {
                   <div className="provider-side">
                     <span className="provider-count">{p.models.length} models</span>
                     <button className="btn btn-ghost" onClick={() => setWizard({ mode: 'edit', id: p.id })}>Manage</button>
-                    <button
-                      className={cx('toggle', p.enabled && 'on')}
-                      title={p.enabled ? 'Disable provider' : 'Enable provider'}
-                      onClick={async () => {
-                        await api.settings.updateProvider(p.id, { enabled: !p.enabled });
+                    <SculptedSwitch
+                      checked={p.enabled}
+                      label={p.enabled ? 'Disable provider' : 'Enable provider'}
+                      onChange={async (next) => {
+                        await api.settings.updateProvider(p.id, { enabled: next });
                         await reload();
                       }}
                     />

@@ -24,7 +24,7 @@ AGwargon is an Electron app that puts a full autonomous agent loop on your own m
 
 ## Install (Windows)
 
-1. Download `AGwargon-Setup-1.0.0.exe` from the [latest release](../../releases/latest).
+1. Download `AGwargon-Setup-1.0.1.exe` from the [latest release](../../releases/latest).
 2. Run it. The installer is per-user friendly and lets you choose the install directory.
 3. Launch **AGwargon**, open **Settings → Providers**, pick a preset, paste your API key and press **Apply**.
 
@@ -112,6 +112,19 @@ Toggle **SUPER** in the composer. The agent runs a multi-pass loop instead of a 
 5. **Repair** — fix what failed and repeat until it holds.
 
 SUPER raises the step ceiling, reasoning budget and retry tolerance. It is slower on purpose and visibly shows each pass.
+
+---
+
+## What's new in 1.0.1
+
+- The boot sequence is now a full-screen morph loader with an opaque splash, live phase labels and progress, so the workspace no longer flashes behind it.
+- The composer dropdown stays reachable inside an active chat: it flips above the dock, sits on a solid panel and never leaves the screen.
+- The sculpted WebGL switch and avatar are mounted across settings, provider rows, tool toggles and message headers — with correct canvas sizing so nothing clips.
+- Code blocks get a proper header bar with the language label and copy control.
+- Model search, provider search and settings inputs are themed to the graphite palette.
+- The titlebar brand label is gone; the window is just the window.
+- Long answers are continued automatically instead of being cut off at the token limit.
+- Assorted spacing, avatar, toggle and panel-alignment fixes across the app.
 
 ---
 

@@ -8,6 +8,7 @@ import { ProvidersPanel } from './ProvidersPanel';
 import { McpPanel } from './McpPanel';
 import { SearchPanel } from './SearchPanel';
 import { ToolsPanel } from './ToolsPanel';
+import { SculptedSwitch } from './Sculpted';
 
 const TABS = [
   { id: 'general', label: 'General', icon: 'sliders' },
@@ -125,7 +126,7 @@ function GeneralPanel() {
         <div className="settings-section-body">
           <label className="field">
             <span>System prompt</span>
-            <textarea className="textarea" rows={5} value={draft.systemPrompt} onChange={(e) => set({ systemPrompt: e.target.value })} />
+            <textarea className="textarea" rows={8} value={draft.systemPrompt} onChange={(e) => set({ systemPrompt: e.target.value })} />
           </label>
           <div className="settings-grid-3">
             <label className="field">
@@ -163,7 +164,7 @@ function GeneralPanel() {
               <div className="settings-row-desc">Multi-pass overdrive: plan, execute, verify, refine. Uses more tokens but finishes the job.</div>
             </div>
             <div className="settings-row-ctl">
-              <button className={cx('toggle', draft.superMode && 'on')} onClick={() => set({ superMode: !draft.superMode })} />
+              <SculptedSwitch checked={draft.superMode} label="SUPER ULTRA AI THING" onChange={(next) => set({ superMode: next })} />
             </div>
           </div>
           <div className="settings-row" style={{ border: 0, paddingLeft: 0, paddingRight: 0 }}>
@@ -172,7 +173,7 @@ function GeneralPanel() {
               <div className="settings-row-desc">Let models search the web through your active search provider.</div>
             </div>
             <div className="settings-row-ctl">
-              <button className={cx('toggle', draft.searchEnabled && 'on')} onClick={() => set({ searchEnabled: !draft.searchEnabled })} />
+              <SculptedSwitch checked={draft.searchEnabled} label="Web search tools" onChange={(next) => set({ searchEnabled: next })} />
             </div>
           </div>
         </div>
@@ -211,11 +212,11 @@ function AppearancePanel() {
           </div>
           <div className="settings-row" style={{ border: 0, paddingLeft: 0, paddingRight: 0 }}>
             <div className="settings-row-info"><div className="settings-row-title">ASCII / WebGL effects</div><div className="settings-row-desc">Boot loader, transitions and ambient totems.</div></div>
-            <div className="settings-row-ctl"><button className={cx('toggle', a.asciiEffects && 'on')} onClick={() => patch({ asciiEffects: !a.asciiEffects })} /></div>
+            <div className="settings-row-ctl"><SculptedSwitch checked={a.asciiEffects} label="ASCII effects" onChange={(next) => patch({ asciiEffects: next })} /></div>
           </div>
           <div className="settings-row" style={{ border: 0, paddingLeft: 0, paddingRight: 0 }}>
             <div className="settings-row-info"><div className="settings-row-title">Activity panel</div><div className="settings-row-desc">Show the live step feed beside the conversation.</div></div>
-            <div className="settings-row-ctl"><button className={cx('toggle', a.showActivity && 'on')} onClick={() => patch({ showActivity: !a.showActivity })} /></div>
+            <div className="settings-row-ctl"><SculptedSwitch checked={a.showActivity} label="Activity panel" onChange={(next) => patch({ showActivity: next })} /></div>
           </div>
           <label className="field">
             <span>Code font size · {a.codeFontSize}px</span>
@@ -254,9 +255,9 @@ function DataPanel() {
           </div>
           <div className="settings-row">
             <div className="settings-row-info"><div className="settings-row-title">Auto-save</div><div className="settings-row-desc">Persist every message and tool result the moment it lands.</div></div>
-            <div className="settings-row-ctl"><button className={cx('toggle', settings?.data.autoSave && 'on')} onClick={() => {
+            <div className="settings-row-ctl"><SculptedSwitch checked={Boolean(settings?.data.autoSave)} label="Auto-save" onChange={(next) => {
               if (!settings) return;
-              void update({ data: { ...settings.data, autoSave: !settings.data.autoSave } });
+              void update({ data: { ...settings.data, autoSave: next } });
             }} /></div>
           </div>
           <div className="settings-row">

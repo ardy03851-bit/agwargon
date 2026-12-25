@@ -82,7 +82,7 @@
 .msg { display: flex; gap: 13px; padding: 17px 0; position: relative; animation: msgIn 0.34s var(--ease-out) both; }
 @keyframes msgIn { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
 .msg + .msg { border-top: 1px solid var(--hairline-soft); }
-.msg-avatar { flex: none; width: 30px; display: flex; justify-content: center; }
+.msg-avatar { flex: none; width: 38px; display: flex; justify-content: center; }
 .user-ava {
   width: 26px; height: 26px; border-radius: 8px;
   background: linear-gradient(145deg, #333941 0%, #191d23 100%);
@@ -144,13 +144,23 @@
 .md img { max-width: 100%; border-radius: 8px; border: 1px solid var(--hairline); }
 .code-head {
   display: flex; align-items: center; justify-content: space-between;
-  margin: 10px 0 -10px; padding: 0 2px;
+  position: absolute; top: 0; left: 0; right: 0; height: 27px; padding: 0 10px;
+  background: #0b0d11; border-bottom: 1px solid var(--hairline);
   font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.1em;
-  text-transform: uppercase; color: var(--text-4);
+  text-transform: uppercase; color: var(--text-3);
 }
-.code-block { position: relative; }
+.code-block {
+  position: relative; margin: 10px 0 12px;
+  border: 1px solid var(--hairline); border-radius: 10px;
+  background: #07080b; overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+.code-block pre {
+  margin: 0; border: 0; border-radius: 0; padding: 38px 13px 12px;
+  background: transparent; box-shadow: none;
+}
 .code-copy {
-  position: absolute; top: 8px; right: 8px; z-index: 2;
+  position: absolute; top: 3px; right: 7px; z-index: 2;
   height: 22px; padding: 0 7px; border-radius: 5px;
   background: rgba(20, 24, 29, 0.9); border: 1px solid var(--hairline);
   color: var(--text-3); font-family: var(--font-mono); font-size: 9px;
@@ -361,3 +371,41 @@
 .hero-composer { margin-top: 26px; }
 .hero-composer .composer-dock { position: static; padding: 0; background: none; }
 .composer-tool.is-on svg { color: inherit; }
+
+/* --- sculpted hardware mounts --- */
+.sculpted-switch { width: 64px; height: 32px; flex: none; cursor: pointer; margin-right: 14px; }
+.sculpted-switch.is-on { cursor: pointer; }
+.sculpted-switch canvas { display: block; }
+.sculpted-avatar { flex: none; border-radius: 50%; overflow: visible; }
+.sculpted-avatar canvas { display: block; }
+.toggle-fallback { width: 40px; height: 22px; border-radius: 99px; border: 1px solid var(--hairline); background: #16191e; }
+.toggle-fallback.on { background: rgba(82, 179, 125, 0.5); }
+
+/* --- boot cutscene overlay brand --- */
+.boot-splash {
+  position: fixed; inset: 0; z-index: 10000;
+  background: radial-gradient(120% 90% at 50% 45%, #0a0c0f 0%, #030405 62%, #010102 100%);
+  pointer-events: none;
+}
+.boot-splash-stage { position: absolute; inset: 0; }
+.boot-brand-overlay {
+  position: fixed; left: 50%; bottom: 42px; transform: translateX(-50%);
+  z-index: 10001; align-items: center; pointer-events: none;
+}
+.boot-brand-overlay .brand-name { font-size: 15px; letter-spacing: -0.01em; }
+
+/* --- composer popovers must stay on screen inside an active chat --- */
+.main > .composer-dock { z-index: 40; overflow: visible; }
+.main > .composer-dock .wspb-wrap { overflow: visible; }
+.main > .composer-dock .wspb-dropdown {
+  top: auto;
+  bottom: calc(100% + 30px);
+  z-index: 900;
+  background: linear-gradient(180deg, #14171c 0%, #0b0d10 100%);
+  border: 1px solid #2b3037;
+  border-radius: 12px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(14px);
+  padding: 6px;
+}
+.main > .composer-dock .wspb-dropdown.is-visible { pointer-events: auto; }

@@ -65,7 +65,7 @@ function defaultSettings(): AppSettings {
     maxAgentSteps: 16,
     superMaxSteps: 48,
     temperature: 0.45,
-    maxTokens: 8192,
+    maxTokens: 16384,
     systemPrompt: DEFAULT_SYSTEM_PROMPT,
     projects: [],
     workspaceDir: path.join(home, 'AGwargon'),

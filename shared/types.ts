@@ -253,6 +253,7 @@ export interface ChatMessage {
   thoughtLevel?: ThoughtLevelId;
   superMode?: boolean;
   durationMs?: number;
+  hidden?: boolean;
   attachments?: { name: string; path?: string; kind?: string }[];
 }
 

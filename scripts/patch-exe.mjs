@@ -5,6 +5,7 @@ import * as ResEdit from 'resedit';
 
 const exePath = process.argv[2] || 'release/win-unpacked/AGwargon.exe';
 const icoPath = process.argv[3] || 'build/icon.ico';
+const pkgVersion = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
 
 const buf = fs.readFileSync(exePath);
 const exe = ResEdit.NtExecutable.from(buf, { ignoreCert: true });
@@ -26,8 +27,8 @@ try {
       FileDescription: 'AGwargon — Agent Grind',
       CompanyName: 'Ardy',
       LegalCopyright: 'MIT Licensed',
-      FileVersion: '1.0.0',
-      ProductVersion: '1.0.0',
+      FileVersion: pkgVersion,
+      ProductVersion: pkgVersion,
       OriginalFilename: 'AGwargon.exe',
       InternalName: 'AGwargon',
     });

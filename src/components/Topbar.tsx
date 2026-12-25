@@ -59,7 +59,7 @@ export function Topbar({ activityOpen, onToggleActivity }: { activityOpen: boole
           <>
             <i className="dot" />
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9.5, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--text-4)' }}>
-              {chat.messages.filter((m) => m.role === 'user').length} turns
+              {chat.messages.filter((m) => m.role === 'user').length} {chat.messages.filter((m) => m.role === 'user').length === 1 ? 'turn' : 'turns'}
             </span>
           </>
         )}

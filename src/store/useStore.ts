@@ -185,6 +185,7 @@ export const useStore = create<State>((set, get) => {
     for (let pass = 0; pass <= superPasses; pass++) {
       let step = 0;
       let finished = false;
+      let continuations = 0;
       const passStart = Date.now();
 
       while (step < maxSteps && !finished) {
@@ -274,6 +275,22 @@ export const useStore = create<State>((set, get) => {
           continue;
         }
 
+        /* The provider hit its output ceiling mid-answer: keep going in place. */
+        if (result.finishReason === 'length' && continuations < 4 && !get().streaming.aborted) {
+          continuations += 1;
+          patchChat((chat) => ({
+            ...chat,
+            messages: [...chat.messages, {
+              id: uid('msg'),
+              role: 'user',
+              hidden: true,
+              createdAt: Date.now(),
+              content: 'Your previous reply was cut off by the output limit. Continue from the exact point where it stopped, without repeating anything and without commentary about the cut.',
+            }],
+          }));
+          continue;
+        }
+
         finished = true;
       }
 
@@ -354,6 +371,35 @@ export const useStore = create<State>((set, get) => {
           ready: true,
           ...(hview === 'settings' ? { view: 'settings' as const, settingsTab: htab || 'general' } : {}),
         });
+
+        if (import.meta.env.DEV && hash === 'demo') {
+          const now = Date.now();
+          const demo: Chat = {
+            id: 'demo-chat', title: 'Audit the packaging suppliers', createdAt: now - 90000, updatedAt: now,
+            messages: [
+              { id: 'd1', role: 'user', content: 'Look through my workspace, find any packaging supplier notes, and summarise what needs chasing this week.', createdAt: now - 88000 },
+              {
+                id: 'd2', role: 'assistant', content: '', reasoning: 'The user wants a supplier audit. I should list the workspace first, then read the notes, then produce a short list of actions with owners and dates.', createdAt: now - 86000,
+                providerId: 'openai', modelId: 'gpt-4.1', modelLabel: 'GPT-4.1', thoughtLevel: 'medium', toolCalls: [], steps: [], durationMs: 8300,
+                usage: { promptTokens: 4210, completionTokens: 812, totalTokens: 5022 },
+              },
+              {
+                id: 'd3', role: 'assistant', createdAt: now - 40000, providerId: 'openai', modelId: 'gpt-4.1', modelLabel: 'GPT-4.1', thoughtLevel: 'high',
+                content: '## Supplier audit\n\nI read **four** notes in `workspace/suppliers` and cross-checked the quotes against the delivery log.\n\n### What needs chasing\n\n1. **Manchester Packaging Co.** — quote expired on the 18th, needs a refresh before Friday.\n2. **Northline Cartons** — lead time slipped from 6 to 11 days; ask for a split shipment.\n3. **EcoWrap** — samples arrived but nobody has signed off the recyclability certificate.\n\n> The Manchester quote is the only one with a hard deadline this week.\n\n```ts\nconst chase = suppliers.filter((s) => s.quoteExpired || s.leadTimeDays > 9);\nconsole.log(chase.map((s) => s.name));\n```\n\nEverything else is on track, and the delivery log shows no missed shipments in the last 30 days.',
+                toolCalls: [
+                  { id: 't1', name: 'fs_list', args: { path: 'workspace/suppliers' }, status: 'done', result: 'manchester.md\nnorthline.md\necowrap.md\ndelivery-log.csv', startedAt: now - 80000, endedAt: now - 79000, durationMs: 420, risk: 'safe' },
+                  { id: 't2', name: 'fs_read', args: { path: 'workspace/suppliers/manchester.md' }, status: 'done', result: '# Manchester Packaging Co.\nQuote valid until 18 Dec. Lead time 7 days.', startedAt: now - 78000, endedAt: now - 77500, durationMs: 180, risk: 'safe' },
+                ],
+                steps: [
+                  { id: 's1', kind: 'tool', label: 'fs_list', at: now - 80000, status: 'done', detail: '4 files' },
+                  { id: 's2', kind: 'tool', label: 'fs_read', at: now - 78000, status: 'done', detail: '180ms' },
+                ],
+                usage: { promptTokens: 9120, completionTokens: 1480, totalTokens: 10600 }, durationMs: 12400,
+              },
+            ],
+          };
+          set({ chat: demo, view: 'chat' });
+        }
 
         api.tools.onApprovalRequest((payload) => set({ pendingApproval: payload }));
         api.mcp.onStatus(() => { /* settings view refreshes on demand */ });

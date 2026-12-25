@@ -188,7 +188,18 @@
 .popover-item.selected { background: rgba(82, 179, 125, 0.09); color: var(--sage-lt); }
 .popover-item .pi-meta { margin-left: auto; font-family: var(--font-mono); font-size: 9px; color: var(--text-4); }
 .popover-sep { height: 1px; background: var(--hairline); margin: 4px 3px; }
-.popover-search { padding: 4px 5px 6px; }
+.popover-search {
+  display: flex; align-items: center; gap: 8px;
+  margin: 2px 2px 5px; padding: 0 9px; height: 32px;
+  border: 1px solid var(--hairline); border-radius: 8px;
+  background: #0c0e12; color: var(--text-4);
+}
+.popover-search:focus-within { border-color: rgba(82, 179, 125, 0.4); }
+.popover-search input {
+  flex: 1; min-width: 0; height: 100%; border: 0; outline: 0;
+  background: transparent; color: var(--text); font-size: 12px;
+}
+.popover-search input::placeholder { color: var(--text-4); }
 
 /* --- Tool browser (settings) --- */
 .tool-cat { margin-bottom: 16px; }
