@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { clockTime, cx } from '../lib/api';
 import { Icon, type IconName } from '../lib/icons';
 import { useStore } from '../store/useStore';
+import { SculptedTotem } from './Sculpted';
 
 const ICON_BY_KIND: Record<string, IconName> = {
   thinking: 'brain', text: 'chat', tool: 'wrench', cooldown: 'clock', error: 'alert', super: 'bolt', plan: 'layers',

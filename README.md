@@ -1,6 +1,6 @@
 # AGwargon
 
-**Agent Grind.** A local-first desktop agentic workspace: any provider, any model, any MCP server, 149 built-in tools, and a sculpted graphite interface with live WebGL ASCII effects.
+**Agent Grind.** A local-first desktop agentic workspace: any provider, any model, any MCP server, 183 built-in tools, and a sculpted graphite interface with live WebGL ASCII effects.
 
 AGwargon is an Electron app that puts a full autonomous agent loop on your own machine. You bring a key (or a local endpoint), pick a model, and the agent plans, calls real tools, reads the results and finishes the job — with every chat saved to disk the moment it changes.
 
@@ -10,21 +10,22 @@ AGwargon is an Electron app that puts a full autonomous agent loop on your own m
 
 - **Any provider, any model.** 20 preset providers (OpenAI, Anthropic, Google, OpenRouter, Groq, Mistral, DeepSeek, xAI, Cerebras, Together, Fireworks, Perplexity, Ollama, LM Studio, llama.cpp, vLLM and more) plus a custom provider wizard for any OpenAI-compatible, Anthropic, or Google-shaped endpoint — including proxy base URLs, custom headers and extra body fields.
 - **Model discovery.** Fetch the model list from a provider with one click, or paste model ids by hand. Context windows, tool support and reasoning styles are detected where possible.
-- **Logos that actually resolve.** Every provider, search engine and MCP server gets an icon resolved from a bundled slug map, its domain favicon, or a generated monogram fallback.
-- **MCP, first class.** Connect stdio or HTTP MCP servers, see live status, browse discovered tools and call them from the agent. Twelve one-click presets (filesystem, memory, GitHub, Playwright, Postgres, Slack, Notion and more).
-- **149 tools.** Files, shell, code, archives, documents, data, media, browser automation, web search, virtual desktops and the agent's own planning tools. Every tool is available to every model through a single schema layer.
+- **Logos that actually resolve.** Providers, individual models and MCP servers all get an icon. The resolver understands model families (GPT, Claude, Gemini, DeepSeek, Llama, Qwen and more), maps router providers such as Literouter, chains Simple Icons, unavatar, Google, DuckDuckGo and Clearbit, then falls back to a deterministic graphite monogram. Icons are cached on disk and can be refreshed per provider.
+- **MCP, first class.** Paste a URL, a shell command or a full MCP JSON config and AGwargon sets it up. Import `mcpServers` files, add HTTP auth headers, test with save-and-connect, see live status and browse discovered tools. Twelve one-click presets (filesystem, memory, GitHub, Playwright, Postgres, Slack, Notion and more) add and connect in one click.
+- **183 tools.** Files, shell, code, archives, documents, data, media, browser automation, web search, virtual desktops and the agent's own planning tools. Every tool is available to every model through a single schema layer.
 - **Search providers.** Red AI Search EU ships as a preset, alongside Brave, Tavily, Serper, Exa, DuckDuckGo, SearXNG, Google CSE and Perplexity. Models that search on their own can skip it.
 - **SUPER ULTRA AI THING.** A multi-pass overdrive mode: plan, execute, critique, verify, repair — with more steps, more effort and a relentless self-checking loop.
 - **Thought levels.** Instant, Low, Medium, High, Ultra and Super, each with its own colour, token budget and reasoning behaviour. The composer dropdown is the level picker.
 - **Live thinking.** Streaming reasoning, tool calls with arguments and results, durations, errors and a step-by-step activity panel.
 - **Cooldown aware.** Providers with a 7 second (or any) cooldown are respected: the app pauses, tells you, then lets the model continue the same task instead of failing.
 - **Instant persistence.** Chats, settings and secrets are written locally as they change. No account, no cloud, no telemetry.
+- **Built for long sessions.** Export any chat as Markdown, jump to session search with Ctrl/Cmd+K, bulk-enable or disable whole tool categories, and let ambient WebGL totems keep empty states alive.
 
 ---
 
 ## Install (Windows)
 
-1. Download `AGwargon-Setup-1.0.1.exe` from the [latest release](../../releases/latest).
+1. Download `AGwargon-Setup-1.1.0.exe` from the [latest release](../../releases/latest).
 2. Run it. The installer is per-user friendly and lets you choose the install directory.
 3. Launch **AGwargon**, open **Settings → Providers**, pick a preset, paste your API key and press **Apply**.
 
@@ -86,7 +87,7 @@ Servers can auto-start with the app. Tool names are namespaced per server, and M
 
 ## Tools
 
-149 tools across these families:
+183 tools across these families:
 
 - **Filesystem** — read, write, patch, list, search, move, copy, delete, stat, glob.
 - **Shell and system** — run commands, inspect processes, environment, disks, clipboard, notifications, virtual desktops.
@@ -112,6 +113,16 @@ Toggle **SUPER** in the composer. The agent runs a multi-pass loop instead of a 
 5. **Repair** — fix what failed and repeat until it holds.
 
 SUPER raises the step ceiling, reasoning budget and retry tolerance. It is slower on purpose and visibly shows each pass.
+
+---
+
+## What's new in 1.1.0
+
+- **34 new utility tools (183 total):** safe math evaluation, statistics, percentage helpers, cipher and number-base conversion, HMAC and password generation, HTML/JSON/URL/CSV/regex escaping, text extraction and redaction, readability, line processing, table parsing, JSON flatten/unflatten/schema/sort/group/pick/NDJSON, duration and timezone maths and cron explanations.
+- **A much stronger logo engine.** Model-level icons are inferred from model families, Literouter is recognised as a provider, custom models fall back to their provider's domain, and the resolver now chains more sources before generating a monogram. Providers have a refresh-icon action.
+- **Faster MCP setup.** One input accepts a URL, a shell command or JSON. Full config import, HTTP headers, optional descriptions, Save & connect, and presets that add and connect in one click.
+- **Quality of life.** Export chats as Markdown from the top bar, Ctrl/Cmd+K focuses session search, and tool categories have bulk enable/disable controls.
+- **More animated UI.** Ambient WebGL totems now anchor the MCP and activity empty states, inheriting the sculpted graphite style.
 
 ---
 

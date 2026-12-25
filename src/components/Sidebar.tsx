@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, type IconName } from '../lib/icons';
 import { cx, relativeTime } from '../lib/api';
 import { useStore } from '../store/useStore';
@@ -24,6 +24,19 @@ export function Sidebar() {
   const mcpCount = useStore((s) => s.settings?.mcpServers.length ?? 0);
   const providerCount = useStore((s) => s.settings?.providers.length ?? 0);
   const [query, setQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -62,6 +75,7 @@ export function Sidebar() {
       <div className="sidebar-scroll">
         <div className="sidebar-section" style={{ marginTop: 8 }}>
           <input
+            ref={searchRef}
             className="input"
             style={{ height: 28, fontSize: 11.5, marginBottom: 8 }}
             placeholder="Search sessions"

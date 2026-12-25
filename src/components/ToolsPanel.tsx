@@ -25,6 +25,12 @@ export function ToolsPanel() {
 
   const disabled = new Set(settings?.tools.disabled ?? []);
 
+  async function setGroup(names: string[], enabled: boolean) {
+    const set = new Set(settings?.tools.disabled ?? []);
+    for (const name of names) { if (enabled) set.delete(name); else set.add(name); }
+    await patchTools({ disabled: [...set] });
+  }
+
   async function patchTools(patch: Partial<ToolSettings>) {
     if (!settings) return;
     await api.settings.update({ tools: { ...settings.tools, ...patch } });
@@ -95,7 +101,13 @@ export function ToolsPanel() {
             if (!tools.length) return null;
             return (
               <div key={group.category} className="tool-cat">
-                <div className="tool-cat-head">{group.category}<span>{tools.length}</span></div>
+                <div className="tool-cat-head">
+                  {group.category}<span>{tools.length}</span>
+                  <div className="tool-cat-actions">
+                    <button className="btn btn-ghost btn-mini" onClick={() => void setGroup(tools.map((t) => t.name), true)}>Enable all</button>
+                    <button className="btn btn-ghost btn-mini" onClick={() => void setGroup(tools.map((t) => t.name), false)}>Disable all</button>
+                  </div>
+                </div>
                 <div className="settings-grid-2">
                   {tools.map((t) => (
                     <div key={t.name} className="tool-tile" style={{ opacity: disabled.has(t.name) ? 0.5 : 1 }}>

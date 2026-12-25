@@ -12,6 +12,7 @@ import { mediaTools } from './media';
 import { dataTools } from './data';
 import { agentTools } from './agent';
 import { searchTools } from './searchtool';
+import { utilityTools } from './utility';
 
 /* -------------------------------- registry -------------------------------- */
 
@@ -21,7 +22,7 @@ function build(): Map<string, ToolDef> {
   const map = new Map<string, ToolDef>();
   const groups: ToolDef[][] = [
     fsTools, codeTools, archiveTools, docTools, webTools, browserTools,
-    systemTools, mediaTools, dataTools, agentTools, searchTools,
+    systemTools, mediaTools, dataTools, agentTools, searchTools, utilityTools,
   ];
   for (const group of groups) {
     for (const tool of group) {

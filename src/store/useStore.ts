@@ -66,7 +66,7 @@ interface State {
   approve: (approved: boolean) => Promise<void>;
   pushToast: (toast: Omit<Toast, 'id'>) => void;
   dismissToast: (id: string) => void;
-  resolveLogo: (key: string, name: string, hint?: string) => Promise<void>;
+  resolveLogo: (key: string, name: string, hint?: string, force?: boolean) => Promise<void>;
   loadTools: () => Promise<void>;
   retryLast: () => Promise<void>;
 }
@@ -528,10 +528,10 @@ export const useStore = create<State>((set, get) => {
       set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
     },
 
-    async resolveLogo(key, name, hint) {
-      if (get().logos[key]) return;
+    async resolveLogo(key, name, hint, force = false) {
+      if (!force && get().logos[key]) return;
       try {
-        const uri = await api.logos.resolve(name, hint);
+        const uri = await api.logos.resolve(name, hint, force);
         if (uri) set((state) => ({ logos: { ...state.logos, [key]: uri } }));
       } catch { /* monogram fallback renders instead */ }
     },

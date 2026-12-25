@@ -4,18 +4,95 @@ import { MCP_PRESETS } from '../../shared/presets';
 import { api, cx, uid } from '../lib/api';
 import { Icon } from '../lib/icons';
 import { useStore } from '../store/useStore';
-import { SculptedSwitch } from './Sculpted';
+import { SculptedSwitch, SculptedTotem } from './Sculpted';
 
 interface LiveStatus { id: string; status: string; tools: { name: string; description?: string }[]; error?: string }
+
+function splitCommand(input: string): { command: string; args: string[] } {
+  const parts: string[] = [];
+  let cur = '';
+  let quote: string | null = null;
+  for (const ch of input.trim()) {
+    if (quote) {
+      if (ch === quote) quote = null;
+      else cur += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (/\s/.test(ch)) {
+      if (cur) { parts.push(cur); cur = ''; }
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur) parts.push(cur);
+  if (!parts.length) throw new Error('Enter a command to run');
+  return { command: parts[0], args: parts.slice(1) };
+}
+
+function serverFromJson(raw: any, nameHint?: string): McpServerConfig {
+  if (!raw || typeof raw !== 'object') throw new Error('Each server must be an object');
+  const name = String(raw.name || nameHint || 'MCP server');
+  const url = raw.url ? String(raw.url) : undefined;
+  const transport = raw.transport === 'http' || raw.type === 'http' || raw.type === 'sse' || (url && !raw.command) ? 'http' : 'stdio';
+  if (transport === 'http' && !url) throw new Error(`"${name}" needs a url`);
+  if (transport === 'stdio' && !raw.command) throw new Error(`"${name}" needs a command`);
+  return {
+    id: uid('mcp'),
+    name,
+    transport,
+    command: transport === 'stdio' ? String(raw.command) : undefined,
+    args: transport === 'stdio' && Array.isArray(raw.args) ? raw.args.map(String) : undefined,
+    env: raw.env && typeof raw.env === 'object' ? Object.fromEntries(Object.entries(raw.env).map(([k, v]) => [k, String(v)])) : undefined,
+    url: transport === 'http' ? url : undefined,
+    headers: raw.headers && typeof raw.headers === 'object' ? Object.fromEntries(Object.entries(raw.headers).map(([k, v]) => [k, String(v)])) : undefined,
+    enabled: raw.enabled !== false,
+    autoStart: raw.autoStart === true,
+    description: raw.description ? String(raw.description) : undefined,
+    logo: raw.logo ? String(raw.logo) : undefined,
+    createdAt: Date.now(),
+  };
+}
+
+function parseImport(text: string): McpServerConfig[] {
+  let data: any;
+  try { data = JSON.parse(text); } catch (err) { throw new Error(`Invalid JSON: ${(err as Error).message}`); }
+  const source = data?.mcpServers ?? data;
+  if (Array.isArray(source)) return source.map((s) => serverFromJson(s));
+  if (source && typeof source === 'object') {
+    if (source.command || source.url) return [serverFromJson(source)];
+    return Object.entries(source).map(([name, cfg]) => serverFromJson(cfg, name));
+  }
+  throw new Error('Expected an mcpServers object, an array, or a single server');
+}
+
+function parseKeyValues(text: string): Record<string, string> | undefined {
+  const rows = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (!rows.length) return undefined;
+  return Object.fromEntries(rows.map((line) => {
+    const i = line.indexOf('=');
+    if (i < 1) throw new Error(`Expected KEY=value, got "${line}"`);
+    return [line.slice(0, i).trim(), line.slice(i + 1).trim()];
+  }));
+}
 
 export function McpPanel() {
   const settings = useStore((s) => s.settings);
   const reload = useStore((s) => s.reloadSettings);
   const pushToast = useStore((s) => s.pushToast);
+  const logos = useStore((s) => s.logos);
+  const resolveLogo = useStore((s) => s.resolveLogo);
   const [live, setLive] = useState<Record<string, LiveStatus>>({});
   const [editing, setEditing] = useState<McpServerConfig | null>(null);
   const [adding, setAdding] = useState(false);
+  const [quick, setQuick] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
   const servers = settings?.mcpServers ?? [];
+
+  useEffect(() => {
+    for (const srv of settings?.mcpServers ?? []) {
+      void resolveLogo(`mcp:${srv.id}`, srv.name, srv.logo || srv.url || srv.name);
+    }
+  }, [settings?.mcpServers, resolveLogo]);
 
   useEffect(() => {
     void api.mcp.list().then((list) => {
@@ -36,6 +113,49 @@ export function McpPanel() {
     await reload();
   }
 
+  async function connectServer(srv: McpServerConfig) {
+    setLive((p) => ({ ...p, [srv.id]: { id: srv.id, status: 'connecting', tools: [] } }));
+    try {
+      const tools = await api.mcp.connect(srv.id);
+      setLive((p) => ({ ...p, [srv.id]: { id: srv.id, status: 'ready', tools } }));
+      pushToast({ variant: 'success', title: srv.name, message: `Connected · ${tools.length} tools` });
+      return true;
+    } catch (err) {
+      setLive((p) => ({ ...p, [srv.id]: { id: srv.id, status: 'error', tools: [], error: (err as Error).message } }));
+      pushToast({ variant: 'error', title: `${srv.name} failed`, message: (err as Error).message });
+      return false;
+    }
+  }
+
+  function quickSetup() {
+    const input = quick.trim();
+    if (!input) return;
+    try {
+      if (input.startsWith('{') || input.startsWith('[')) {
+        setImportOpen(true);
+        return;
+      }
+      if (/^https?:\/\//i.test(input)) {
+        setEditing({
+          id: uid('mcp'), name: new URL(input).hostname.replace(/^www\./, ''), transport: 'http', url: input,
+          enabled: true, autoStart: false, createdAt: Date.now(),
+        });
+      } else {
+        const { command, args } = splitCommand(input);
+        const base = args.find((a) => !a.startsWith('-')) || command;
+        const name = base.split('/').pop()?.replace(/^server-/, '') || 'MCP server';
+        setEditing({
+          id: uid('mcp'), name, transport: 'stdio', command, args,
+          enabled: true, autoStart: false, createdAt: Date.now(),
+        });
+      }
+      setAdding(true);
+      setQuick('');
+    } catch (err) {
+      pushToast({ variant: 'error', title: 'Could not read that', message: (err as Error).message });
+    }
+  }
+
   return (
     <div>
       <div className="settings-section">
@@ -47,14 +167,35 @@ export function McpPanel() {
           <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={13} /> Add server</button>
         </div>
         <div className="settings-section-body">
-          {servers.length === 0 && <div className="empty-box">No MCP servers configured. Add one from a preset or point AGwargon at any command.</div>}
+          <div className="mcp-quick">
+            <Icon name="plug" size={13} />
+            <input
+              className="input"
+              value={quick}
+              onChange={(e) => setQuick(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') quickSetup(); }}
+              placeholder="Paste a server URL, a shell command, or MCP JSON…"
+            />
+            <button className="btn btn-ghost" onClick={quickSetup} disabled={!quick.trim()}>Set up</button>
+            <button className="btn btn-ghost" onClick={() => setImportOpen(true)}><Icon name="download" size={12} /> Import</button>
+          </div>
+          {servers.length === 0 && (
+            <div className="empty-box mcp-empty">
+              <SculptedTotem size={104} label="Ambient MCP sculpture" />
+              <div className="eb-title">No connections yet</div>
+              <div className="eb-desc">Paste a command or URL above, import a config, or start from a preset below. Every tool a server exposes becomes available to every model.</div>
+            </div>
+          )}
           <div className="provider-list">
             {servers.map((srv) => {
-              const status = live[srv.id]?.status || (srv.enabled ? 'idle' : 'idle');
+              const status = live[srv.id]?.status || 'idle';
               const tools = live[srv.id]?.tools ?? [];
               return (
                 <div key={srv.id} className="mcp-card">
                   <div className="mcp-head">
+                    <div className="mcp-logo">
+                      {logos[`mcp:${srv.id}`] ? <img src={logos[`mcp:${srv.id}`]} alt="" /> : <Icon name="plug" size={12} />}
+                    </div>
                     <span className={cx('mcp-status-dot', status === 'ready' && 'on', status === 'error' && 'err', status === 'connecting' && 'busy')} />
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="mcp-name">{srv.name}<span className="tag">{srv.transport}</span></div>
@@ -70,17 +211,7 @@ export function McpPanel() {
                             await api.mcp.disconnect(srv.id);
                             setLive((p) => ({ ...p, [srv.id]: { ...(p[srv.id] || { id: srv.id, tools: [] }), status: 'idle', tools: [] } }));
                           }}>Disconnect</button>
-                        : <button className="btn btn-ghost" onClick={async () => {
-                            setLive((p) => ({ ...p, [srv.id]: { id: srv.id, status: 'connecting', tools: [] } }));
-                            try {
-                              const tools2 = await api.mcp.connect(srv.id);
-                              setLive((p) => ({ ...p, [srv.id]: { id: srv.id, status: 'ready', tools: tools2 } }));
-                              pushToast({ variant: 'success', title: srv.name, message: `Connected · ${tools2.length} tools` });
-                            } catch (err) {
-                              setLive((p) => ({ ...p, [srv.id]: { id: srv.id, status: 'error', tools: [], error: (err as Error).message } }));
-                              pushToast({ variant: 'error', title: 'MCP connection failed', message: (err as Error).message });
-                            }
-                          }}>Connect</button>}
+                        : <button className="btn btn-ghost" disabled={status === 'connecting'} onClick={() => void connectServer(srv)}>{status === 'connecting' ? 'Connecting…' : 'Connect'}</button>}
                       <button className="btn btn-ghost" onClick={() => setEditing(srv)}>Edit</button>
                       <SculptedSwitch
                         checked={srv.enabled}
@@ -108,7 +239,7 @@ export function McpPanel() {
         <div className="settings-section-head">
           <div>
             <div className="settings-section-title">Quick presets</div>
-            <div className="settings-section-sub">One click to add a known server. You can edit commands afterwards.</div>
+            <div className="settings-section-sub">One click to add and connect a known server. You can edit commands afterwards.</div>
           </div>
         </div>
         <div className="settings-section-body">
@@ -116,7 +247,12 @@ export function McpPanel() {
             {MCP_PRESETS.map((preset) => (
               <button key={preset.key} className="tool-tile" style={{ textAlign: 'left' }} onClick={async () => {
                 const exists = servers.some((s) => s.name === preset.name);
-                if (exists) { pushToast({ variant: 'info', title: 'Already added', message: `${preset.name} is in your list.` }); return; }
+                if (exists) {
+                  const existing = servers.find((s) => s.name === preset.name)!;
+                  pushToast({ variant: 'info', title: 'Already added', message: `Connecting ${preset.name}.` });
+                  void connectServer(existing);
+                  return;
+                }
                 const srv: McpServerConfig = {
                   id: uid('mcp'),
                   name: preset.name,
@@ -129,10 +265,12 @@ export function McpPanel() {
                   enabled: true,
                   autoStart: preset.autoStart ?? false,
                   description: preset.description,
+                  logo: preset.logo,
                   createdAt: Date.now(),
                 };
                 await saveServers([...servers, srv]);
-                pushToast({ variant: 'success', title: 'Server added', message: preset.name });
+                pushToast({ variant: 'success', title: 'Added', message: `${preset.name} · connecting…` });
+                void connectServer(srv);
               }}>
                 <div className="tool-tile-name">{preset.name}</div>
                 <div className="tool-tile-desc">{preset.description}</div>
@@ -145,13 +283,15 @@ export function McpPanel() {
       {(adding || editing) && (
         <McpEditor
           server={editing ?? undefined}
+          isNew={adding}
           onClose={() => { setAdding(false); setEditing(null); }}
-          onSave={async (srv) => {
+          onSave={async (srv, connect) => {
             const exists = servers.some((s) => s.id === srv.id);
             await saveServers(exists ? servers.map((s) => (s.id === srv.id ? srv : s)) : [...servers, srv]);
             setAdding(false);
             setEditing(null);
-            pushToast({ variant: 'success', title: 'Saved', message: `${srv.name} updated.` });
+            pushToast({ variant: 'success', title: 'Saved', message: srv.name });
+            if (connect) void connectServer(srv);
           }}
           onDelete={async (id) => {
             await saveServers(servers.filter((s) => s.id !== id));
@@ -159,14 +299,59 @@ export function McpPanel() {
           }}
         />
       )}
+
+      {importOpen && <ImportModal initialText={quick.startsWith('{') || quick.startsWith('[') ? quick : ''} onClose={() => { setImportOpen(false); setQuick(''); }} onImport={async (list) => {
+        const existingNames = new Set(servers.map((s) => s.name));
+        const fresh = list.filter((s) => !existingNames.has(s.name));
+        await saveServers([...servers, ...fresh]);
+        setImportOpen(false);
+        setQuick('');
+        pushToast({ variant: 'success', title: 'Imported', message: `${fresh.length} server${fresh.length === 1 ? '' : 's'} added${list.length !== fresh.length ? `, ${list.length - fresh.length} duplicate skipped` : ''}.` });
+      }} />}
     </div>
   );
 }
 
-function McpEditor({ server, onClose, onSave, onDelete }: {
+function ImportModal({ initialText = '', onClose, onImport }: { initialText?: string; onClose: () => void; onImport: (list: McpServerConfig[]) => Promise<void> }) {
+  const [text, setText] = useState(initialText);
+  const [error, setError] = useState('');
+  return (
+    <div className="modal-scrim" onClick={onClose}>
+      <div className="modal" style={{ maxWidth: 600 }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div className="modal-title">Import MCP config</div>
+          <button className="btn-icon" onClick={onClose}><Icon name="x" size={13} /></button>
+        </div>
+        <div className="modal-body">
+          <label className="field">
+            <span>Paste an mcpServers object, an array, or a single server</span>
+            <textarea className="textarea" rows={10} value={text} onChange={(e) => { setText(e.target.value); setError(''); }}
+              placeholder={'{\n  "mcpServers": {\n    "filesystem": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]\n    }\n  }\n}'} />
+          </label>
+          {error && <div className="mcp-error">{error}</div>}
+        </div>
+        <div className="modal-foot">
+          <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={!text.trim()} onClick={async () => {
+            try {
+              const list = parseImport(text);
+              if (!list.length) throw new Error('No servers found');
+              await onImport(list);
+            } catch (err) {
+              setError((err as Error).message);
+            }
+          }}>Import</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function McpEditor({ server, isNew = false, onClose, onSave, onDelete }: {
   server?: McpServerConfig;
+  isNew?: boolean;
   onClose: () => void;
-  onSave: (srv: McpServerConfig) => Promise<void>;
+  onSave: (srv: McpServerConfig, connect: boolean) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }) {
   const [name, setName] = useState(server?.name ?? '');
@@ -175,19 +360,60 @@ function McpEditor({ server, onClose, onSave, onDelete }: {
   const [args, setArgs] = useState((server?.args || ['-y', '@modelcontextprotocol/server-filesystem', '.']).join(' '));
   const [url, setUrl] = useState(server?.url ?? '');
   const [env, setEnv] = useState(server?.env ? Object.entries(server.env).map(([k, v]) => `${k}=${v}`).join('\n') : '');
+  const [headers, setHeaders] = useState(server?.headers ? Object.entries(server.headers).map(([k, v]) => `${k}=${v}`).join('\n') : '');
   const [autoStart, setAutoStart] = useState(server?.autoStart ?? false);
+  const [description, setDescription] = useState(server?.description ?? '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const build = (): McpServerConfig => {
+    if (!name.trim()) throw new Error('Give the server a name');
+    if (transport === 'stdio' && !command.trim()) throw new Error('Command is required');
+    if (transport === 'http' && !url.trim()) throw new Error('Server URL is required');
+    const splitArgs = args.trim() ? splitCommand(args).args : [];
+    return {
+      id: server?.id ?? uid('mcp'),
+      name: name.trim(),
+      transport,
+      command: transport === 'stdio' ? command.trim() : undefined,
+      args: transport === 'stdio' ? splitArgs : undefined,
+      env: transport === 'stdio' ? parseKeyValues(env) : undefined,
+      url: transport === 'http' ? url.trim() : undefined,
+      headers: transport === 'http' ? parseKeyValues(headers) : undefined,
+      enabled: server?.enabled ?? true,
+      autoStart,
+      description: description.trim() || undefined,
+      logo: server?.logo,
+      createdAt: server?.createdAt ?? Date.now(),
+    };
+  };
+
+  const submit = async (connect: boolean) => {
+    setError('');
+    setBusy(true);
+    try {
+      await onSave(build(), connect);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="modal-scrim" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal" style={{ maxWidth: 580 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <div className="modal-title">{server ? 'Edit MCP server' : 'Add MCP server'}</div>
+          <div className="modal-title">{server && !isNew ? 'Edit MCP server' : 'Add MCP server'}</div>
           <button className="btn-icon" onClick={onClose}><Icon name="x" size={13} /></button>
         </div>
         <div className="modal-body">
           <label className="field">
             <span>Name</span>
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="filesystem" />
+          </label>
+          <label className="field">
+            <span>Description <em className="field-hint">optional, shown in the server list</em></span>
+            <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Read and write project files" />
           </label>
           <label className="field">
             <span>Transport</span>
@@ -207,15 +433,21 @@ function McpEditor({ server, onClose, onSave, onDelete }: {
                 <input className="input" value={args} onChange={(e) => setArgs(e.target.value)} placeholder="-y @modelcontextprotocol/server-filesystem ." />
               </label>
               <label className="field">
-                <span>Environment (KEY=value per line)</span>
-                <textarea className="textarea" rows={3} value={env} onChange={(e) => setEnv(e.target.value)} />
+                <span>Environment <em className="field-hint">KEY=value per line</em></span>
+                <textarea className="textarea" rows={3} value={env} onChange={(e) => setEnv(e.target.value)} placeholder="GITHUB_TOKEN=ghp_…" />
               </label>
             </>
           ) : (
-            <label className="field">
-              <span>Server URL</span>
-              <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://mcp.example.com/sse" />
-            </label>
+            <>
+              <label className="field">
+                <span>Server URL</span>
+                <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://mcp.example.com/mcp" />
+              </label>
+              <label className="field">
+                <span>Headers <em className="field-hint">KEY=value per line, for auth</em></span>
+                <textarea className="textarea" rows={3} value={headers} onChange={(e) => setHeaders(e.target.value)} placeholder="Authorization=Bearer …" />
+              </label>
+            </>
           )}
           <div className="settings-row" style={{ border: 0, padding: 0 }}>
             <div className="settings-row-info">
@@ -226,28 +458,15 @@ function McpEditor({ server, onClose, onSave, onDelete }: {
               <SculptedSwitch checked={autoStart} label="Start automatically" onChange={(next) => setAutoStart(next)} />
             </div>
           </div>
+          {error && <div className="mcp-error">{error}</div>}
         </div>
         <div className="modal-foot">
-          {server && <button className="btn btn-danger" onClick={() => void onDelete(server.id)}>Delete</button>}
+          {server && !isNew && <button className="btn btn-danger" onClick={() => void onDelete(server.id)}>Delete</button>}
           <div style={{ flex: 1 }} />
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!name.trim() || (transport === 'stdio' ? !command.trim() : !url.trim())}
-            onClick={() => void onSave({
-              id: server?.id ?? uid('mcp'),
-              name: name.trim(),
-              transport,
-              command: transport === 'stdio' ? command.trim() : undefined,
-              args: transport === 'stdio' ? args.split(/\s+/).filter(Boolean) : undefined,
-              env: env.trim() ? Object.fromEntries(env.split('\n').filter(Boolean).map((line) => {
-                const i = line.indexOf('=');
-                return [line.slice(0, i).trim(), line.slice(i + 1).trim()];
-              })) : undefined,
-              url: transport === 'http' ? url.trim() : undefined,
-              enabled: server?.enabled ?? true,
-              autoStart,
-              description: server?.description,
-              createdAt: server?.createdAt ?? Date.now(),
-            })}>Apply</button>
+          <button className="btn btn-ghost" disabled={busy || !name.trim()} onClick={() => void submit(false)}>Save</button>
+          <button className="btn btn-primary" disabled={busy || !name.trim() || (transport === 'stdio' ? !command.trim() : !url.trim())}
+            onClick={() => void submit(true)}>{busy ? 'Saving…' : 'Save & connect'}</button>
         </div>
       </div>
     </div>

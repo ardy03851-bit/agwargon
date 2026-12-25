@@ -126,3 +126,44 @@ export function SculptedAvatar({
     />
   );
 }
+
+/**
+ * Ambient WebGL totem used as a quiet focal point in empty states.
+ * Purely decorative, transparent canvas, scales with its container.
+ */
+export function SculptedTotem({
+  shape = 'caliber',
+  accent = 'silver',
+  size = 96,
+  className,
+  label,
+}: {
+  shape?: string;
+  accent?: string;
+  size?: number;
+  className?: string;
+  label?: string;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || !window.WebGLAmbientTotem) return;
+    let totem: any = null;
+    try {
+      totem = new window.WebGLAmbientTotem(host, { shape, accent, maxDpr: 2 });
+    } catch { /* ignore */ }
+    return () => { try { totem?.destroy(); } catch { /* ignore */ } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shape, accent]);
+
+  return (
+    <div
+      ref={hostRef}
+      className={cx('sculpted-totem', className)}
+      style={{ width: size, height: size }}
+      role="img"
+      aria-label={label || 'Ambient sculpture'}
+    />
+  );
+}

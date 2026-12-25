@@ -10,6 +10,7 @@ export function Topbar({ activityOpen, onToggleActivity }: { activityOpen: boole
   const updateSettings = useStore((s) => s.updateSettings);
   const resolveLogo = useStore((s) => s.resolveLogo);
   const logos = useStore((s) => s.logos);
+  const pushToast = useStore((s) => s.pushToast);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -19,8 +20,18 @@ export function Topbar({ activityOpen, onToggleActivity }: { activityOpen: boole
   const logo = provider ? logos[`provider:${provider.id}`] : undefined;
 
   useEffect(() => {
-    if (provider) void resolveLogo(`provider:${provider.id}`, provider.name, provider.logo);
+    if (provider) void resolveLogo(`provider:${provider.id}`, provider.name, provider.logo || provider.website || provider.baseUrl);
   }, [provider, resolveLogo]);
+
+  useEffect(() => {
+    if (!open || !settings) return;
+    for (const p of settings.providers) {
+      if (!p.enabled) continue;
+      for (const m of p.models) {
+        void resolveLogo(`model:${p.id}:${m.id}`, `${m.label || m.id}`, p.logo || p.website || p.baseUrl);
+      }
+    }
+  }, [open, settings, resolveLogo]);
 
   useEffect(() => {
     if (!open) return;
@@ -51,6 +62,34 @@ export function Topbar({ activityOpen, onToggleActivity }: { activityOpen: boole
 
   const pct = usage.total ? Math.min(100, Math.round((usage.used / usage.total) * 100)) : 0;
 
+  function exportChat() {
+    if (!chat || !chat.messages.length) return;
+    const lines: string[] = [`# ${chat.title || 'AGwargon session'}`, ''];
+    lines.push(`> Exported ${new Date().toLocaleString()}${model?.label ? ` · ${model.label}` : ''} · ${chat.messages.filter((m) => m.role === 'user').length} turns`, '');
+    for (const m of chat.messages) {
+      if (m.hidden) continue;
+      if (m.role === 'system') continue;
+      lines.push(m.role === 'user' ? '## You' : m.role === 'assistant' ? '## AGwargon' : '## Tool', '');
+      if (m.content) lines.push(m.content, '');
+      if (m.reasoning) lines.push('<details><summary>Reasoning</summary>', '', m.reasoning, '', '</details>', '');
+      if (m.toolCalls?.length) {
+        lines.push('<details><summary>Tool calls</summary>', '');
+        for (const t of m.toolCalls) {
+          lines.push('- ' + t.name + ' — ' + (t.status ?? 'done') + (t.error ? ` (${t.error})` : ''));
+        }
+        lines.push('', '</details>', '');
+      }
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(chat.title || 'agwargon-session').replace(/[^a-z0-9-_ ]/gi, '').trim().replace(/\s+/g, '-').toLowerCase() || 'session'}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    pushToast({ variant: 'success', title: 'Chat exported', message: 'Saved as Markdown.' });
+  }
+
   return (
     <div className="topbar">
       <div className="topbar-title">
@@ -67,6 +106,9 @@ export function Topbar({ activityOpen, onToggleActivity }: { activityOpen: boole
       <div className="topbar-spacer" />
 
       <div className="topbar-actions">
+        {chat && chat.messages.length > 0 && (
+          <button className="btn-icon" title="Export chat as Markdown" onClick={exportChat}><Icon name="download" size={13} /></button>
+        )}
         <div style={{ position: 'relative' }} ref={wrapRef}>
           <button className="model-trigger" onClick={() => setOpen((v) => !v)} title="Switch model">
             {logo
@@ -98,6 +140,9 @@ export function Topbar({ activityOpen, onToggleActivity }: { activityOpen: boole
                         setQuery('');
                       }}
                     >
+                      {logos[`model:${p.id}:${m.id}`]
+                        ? <img src={logos[`model:${p.id}:${m.id}`]} alt="" width={14} height={14} style={{ borderRadius: 3, objectFit: 'contain', flex: 'none' }} />
+                        : null}
                       <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.label || m.id}</span>
                       <span style={{ marginLeft: 'auto', fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--text-4)' }}>
                         {m.supportsTools === false ? 'chat' : 'tools'}

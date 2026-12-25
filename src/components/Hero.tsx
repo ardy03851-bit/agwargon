@@ -15,9 +15,14 @@ export function Hero({ children }: { children?: ReactNode }) {
   const glyphRef = useRef<HTMLDivElement>(null);
   const send = useStore((s) => s.send);
   const tools = useStore((s) => s.toolCatalog) ?? [];
+  const loadTools = useStore((s) => s.loadTools);
   const settings = useStore((s) => s.settings);
   const provider = settings?.providers.find((p) => p.id === settings?.activeProviderId);
   const model = provider?.models.find((m) => m.id === settings?.activeModelId);
+
+  useEffect(() => {
+    if (!tools.length) void loadTools();
+  }, [tools.length, loadTools]);
 
   useEffect(() => {
     const host = glyphRef.current;
@@ -59,7 +64,7 @@ export function Hero({ children }: { children?: ReactNode }) {
         {children && <div className="hero-composer">{children}</div>}
 
         <div className="hero-meta">
-          <span><b>{tools.length || 150}</b> tools</span>
+          <span><b>{tools.length || 183}</b> tools</span>
           <i className="sep" />
           <span><b>{settings?.providers.length ?? 0}</b> providers</span>
           <i className="sep" />

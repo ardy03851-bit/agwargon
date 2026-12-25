@@ -25,6 +25,14 @@ export function Settings() {
   const tab = useStore((s) => s.settingsTab);
   const setTab = useStore((s) => s.setSettingsTab);
   const settings = useStore((s) => s.settings);
+  const catalog = useStore((s) => s.toolCatalog);
+  const loadTools = useStore((s) => s.loadTools);
+  const [version, setVersion] = useState('1.1.0');
+
+  useEffect(() => {
+    void api.app.info().then((info) => setVersion(info.version)).catch(() => null);
+    if (catalog === null) void loadTools();
+  }, [catalog, loadTools]);
 
   return (
     <div className="settings-view">
@@ -37,8 +45,8 @@ export function Settings() {
             </button>
           ))}
           <div className="settings-nav-foot">
-            <div>AGwargon v1.0.0</div>
-            <div style={{ marginTop: 3 }}>{settings?.providers.length ?? 0} providers · 150 tools</div>
+            <div>AGwargon v{version}</div>
+            <div style={{ marginTop: 3 }}>{settings?.providers.length ?? 0} providers · {catalog?.length || 183} tools</div>
           </div>
       </nav>
 
@@ -283,7 +291,7 @@ function AboutPanel() {
       <div className="settings-header"><div><div className="settings-h1">About AGwargon</div><div className="settings-section-sub">Agent Grind · built by Ardy</div></div></div>
       <div className="settings-section">
         <div className="settings-section-body">
-          <div className="notice"><Icon name="sparkles" size={14} />AGwargon is a local-first agentic workspace: any provider, any model, 150 tools, MCP everywhere, and a sculpted graphite interface.</div>
+          <div className="notice"><Icon name="sparkles" size={14} />AGwargon is a local-first agentic workspace: any provider, any model, 183 tools, MCP everywhere, and a sculpted graphite interface.</div>
           <div className="settings-grid-2">
             <div className="settings-row"><div className="settings-row-info"><div className="settings-row-title">Version</div><div className="settings-row-desc">{info?.version || '1.0.0'}</div></div></div>
             <div className="settings-row"><div className="settings-row-info"><div className="settings-row-title">Electron</div><div className="settings-row-desc">{info?.electron || '—'} · Chromium {info?.chrome || '—'}</div></div></div>

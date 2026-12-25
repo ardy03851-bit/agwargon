@@ -17,7 +17,7 @@ export function ProvidersPanel() {
 
   useEffect(() => {
     for (const p of settings?.providers ?? []) {
-      void resolveLogo(`provider:${p.id}`, p.name, p.logo);
+      void resolveLogo(`provider:${p.id}`, p.name, p.logo || p.website || p.baseUrl);
     }
   }, [settings?.providers, resolveLogo]);
 
@@ -58,6 +58,9 @@ export function ProvidersPanel() {
                   </div>
                   <div className="provider-side">
                     <span className="provider-count">{p.models.length} models</span>
+                    <button className="btn-icon" title="Refresh provider icon" onClick={() => void resolveLogo(`provider:${p.id}`, p.name, p.logo || p.website || p.baseUrl, true)}>
+                      <Icon name="refresh" size={12} />
+                    </button>
                     <button className="btn btn-ghost" onClick={() => setWizard({ mode: 'edit', id: p.id })}>Manage</button>
                     <SculptedSwitch
                       checked={p.enabled}
@@ -146,7 +149,12 @@ function ModelList({ provider }: { provider: ProviderConfig }) {
   const [id, setId] = useState('');
   const [open, setOpen] = useState(false);
 
-  useEffect(() => { void resolveLogo(`provider:${provider.id}`, provider.name, provider.logo); }, [provider, resolveLogo]);
+  useEffect(() => {
+    void resolveLogo(`provider:${provider.id}`, provider.name, provider.logo || provider.website || provider.baseUrl);
+    for (const m of provider.models) {
+      void resolveLogo(`model:${provider.id}:${m.id}`, `${m.label || m.id}`, provider.logo || provider.website || provider.baseUrl);
+    }
+  }, [provider, resolveLogo]);
 
   if (!open) {
     return (
@@ -174,7 +182,13 @@ function ModelList({ provider }: { provider: ProviderConfig }) {
       </div>
       {provider.models.map((m) => (
         <div key={m.id} className="model-row">
-          <div className="model-logo">{logos[`provider:${provider.id}`] ? <img src={logos[`provider:${provider.id}`]} alt="" /> : null}</div>
+          <div className="model-logo">
+            {(() => {
+              const own = logos[`model:${provider.id}:${m.id}`];
+              const fallback = logos[`provider:${provider.id}`];
+              return own || fallback ? <img src={own || fallback} alt="" /> : null;
+            })()}
+          </div>
           <div className="model-info">
             <div className="model-name">{m.label || m.id}</div>
             <div className="model-id">{m.id}</div>
